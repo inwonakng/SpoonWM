@@ -1,0 +1,6 @@
+{
+  "name": "SpoonWM",
+  "author": "inwonakng",
+  "version": "0.1.0",
+  "description": "A scrolling and BSP tiling window manager with virtual workspaces for Hammerspoon 2."
+}
