@@ -19,7 +19,7 @@ swiftc Fieldwork.swift -o "$dir/Fieldwork"
 cp record.js "$dir/record.js"
 "$dir/Fieldwork" "$dir" "$hs_pid" &
 helper=$!
-echo 'Recording SpoonWM. Leave the mouse and keyboard idle until export.'
+echo 'Recording SpoonWM with your wallpaper and menu bar. Leave the mouse and keyboard idle until export.'
 echo "eval(hs.fs.read('$dir/record.js'))('$dir', $helper); undefined" | hs2 --no-prompt
 for ((i=0; i<900; i++)); do
     [[ -f $dir/done ]] && break

@@ -109,14 +109,18 @@ func openPage() {
     window.makeKeyAndOrderFront(nil)
 }
 
-// Canvas windows aren't in the accessibility window list. Return only metadata;
-// Hammerspoon identifies its own centered picker before requesting an image.
-func overlays() -> [[String: Int]] {
+// These layers aren't in the accessibility window list. Never include the
+// desktop icon layer or fall back to capturing the entire screen.
+func captureLayers() -> [[String: Int]] {
     let list = CGWindowListCopyWindowInfo(.optionOnScreenOnly, kCGNullWindowID) as? [[String: Any]] ?? []
     return list.compactMap { info in
-        guard let pid = info["kCGWindowOwnerPID"] as? Int, pid == Int(CommandLine.arguments[2]),
+        guard let pid = info["kCGWindowOwnerPID"] as? Int,
               let id = info["kCGWindowNumber"] as? Int, let layer = info["kCGWindowLayer"] as? Int,
               var frame = info["kCGWindowBounds"] as? [String: Int] else { return nil }
+        let owner = info["kCGWindowOwnerName"] as? String
+        let wallpaper = layer == CGWindowLevelForKey(.desktopWindow) - 1 && owner == "WindowManager"
+        let menu = layer == CGWindowLevelForKey(.mainMenuWindow) && owner == "Window Server"
+        guard wallpaper || menu || pid == Int(CommandLine.arguments[2]) else { return nil }
         frame["id"] = id
         frame["layer"] = layer
         return frame
@@ -127,11 +131,11 @@ app.setActivationPolicy(.regular)
 Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
     if !FileManager.default.fileExists(atPath: folder) { app.terminate(nil) }
     if windows.count < titles.count && FileManager.default.fileExists(atPath: folder + "/open\(windows.count)") { openPage() }
-    let request = folder + "/picker"
+    let request = folder + "/layers"
     if FileManager.default.fileExists(atPath: request) {
         do {
             try FileManager.default.removeItem(atPath: request)
-            try JSONSerialization.data(withJSONObject: overlays()).write(to: URL(fileURLWithPath: request + ".json"), options: .atomic)
+            try JSONSerialization.data(withJSONObject: captureLayers()).write(to: URL(fileURLWithPath: request + ".json"), options: .atomic)
         } catch { fatalError(error.localizedDescription) }
     }
 }

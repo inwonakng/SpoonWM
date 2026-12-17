@@ -6,7 +6,7 @@
   const sleep = seconds => new Promise(resolve => hs.timer.doAfter(seconds, resolve))
   const check = (ok, message) => { if (!ok) throw new Error(message) }
   const windows = () => hs.application.fromPID(pid)?.allWindows.filter(w => w.isStandard) || []
-  let original, originalMode, main, spare, area, picking = false
+  let original, originalMode, main, spare, area, screen, wallpaper, menu, picking = false
   const frames = []
   function state() {
     check(hs.fs.attributes(dir), 'Recording cancelled')
@@ -34,21 +34,25 @@
     }
     throw new Error(`SpoonWM did not tile window ${index + 1}`)
   }
-  async function pickerImage() {
-    check(hs.fs.write(path('picker.json'), '') && hs.fs.touch(path('picker')), 'Cannot request picker metadata')
+  async function captureLayers() {
+    check(hs.fs.write(path('layers.json'), '') && hs.fs.touch(path('layers')), 'Cannot request window metadata')
     for (let i = 0; i < 20; i++) {
       await sleep(0.05)
-      const data = hs.fs.read(path('picker.json'))
-      if (!data) continue
-      const matches = JSON.parse(data).filter(w => w.layer === hs.canvas.windowLevels.overlay &&
-        Math.abs(w.X + w.Width / 2 - area.x - area.w / 2) <= 1 &&
-        Math.abs(w.Y + w.Height / 2 - area.y - area.h / 2) <= 1 && w.Height === 200)
-      check(matches.length === 1, `Cannot identify the workspace picker: ${data}`)
-      const { id, X: x, Y: y, Width: w, Height: h } = matches[0]
-      return { type: 'image', image: await hs.window.snapshotForID(id, true), imageScaling: 'scaleToFit',
-        frame: videoFrame({ x, y, w, h }) }
+      const data = hs.fs.read(path('layers.json'))
+      if (data) return JSON.parse(data)
     }
-    throw new Error('No picker metadata')
+    throw new Error('No window metadata')
+  }
+  async function snapshot({ id, X: x, Y: y, Width: w, Height: h }) {
+    return { type: 'image', image: await hs.window.snapshotForID(id, true), imageScaling: 'scaleToFit',
+      frame: videoFrame({ x, y, w, h }) }
+  }
+  async function pickerImage() {
+    const matches = (await captureLayers()).filter(w => w.layer === hs.canvas.windowLevels.overlay &&
+      Math.abs(w.X + w.Width / 2 - area.x - area.w / 2) <= 1 &&
+      Math.abs(w.Y + w.Height / 2 - area.y - area.h / 2) <= 1 && w.Height === 200)
+    check(matches.length === 1, 'Cannot identify the workspace picker')
+    return snapshot(matches[0])
   }
 
   const box = (x, y, w, h, fillColor, roundedRectRadii = 0) => ({ type: 'rectangle', action: 'fill',
@@ -56,8 +60,8 @@
   const label = (text, x, w, textColor, textAlignment = 'left') => ({ type: 'text', text, textColor,
     textAlignment, textSize: 22, frame: { x, y: 657, w, h: 34 } })
   function videoFrame(f) {
-    const scale = Math.min(1280 / area.w, 720 / area.h)
-    return { x: 640 + (f.x - area.x - area.w / 2) * scale, y: 360 + (f.y - area.y - area.h / 2) * scale,
+    const scale = Math.min(1280 / screen.w, 720 / screen.h)
+    return { x: 640 + (f.x - screen.x - screen.w / 2) * scale, y: 360 + (f.y - screen.y - screen.h / 2) * scale,
       w: f.w * scale, h: f.h * scale }
   }
   async function shot(seconds, caption, keys = '', validate = () => true) {
@@ -65,7 +69,7 @@
     await sleep(0.35)
     const space = state(), status = wm.status()
     check(validate(space), `Unexpected layout: ${caption}`)
-    const layers = [box(0, 0, 1280, 720, '#101722')]
+    const layers = [box(0, 0, 1280, 720, '#101722'), wallpaper, await snapshot(menu)]
     layers.push({ type: 'rectangle', action: 'clip', frame: videoFrame(area) })
     const visible = windows().filter(w => space.recent.includes(w.id) && !status.parked.includes(w.id))
     check(visible.length, 'No visible sample windows')
@@ -99,6 +103,13 @@
     const initial = wm.status()
     check(initial.displays.length === 1, 'Record with a single display')
     area = initial.displays[0].area
+    screen = hs.screen.main().fullFrame.toJSON()
+    const levels = hs.canvas.windowLevels
+    const layers = (await captureLayers()).filter(w => w.X === screen.x && w.Y === screen.y && w.Width === screen.w)
+    const background = layers.find(w => w.layer === levels.desktop - 1 && w.Height === screen.h)
+    menu = layers.find(w => w.layer === levels.mainMenu && w.Height === area.y - screen.y)
+    check(background && menu, 'Cannot isolate the wallpaper and menu bar. Make sure the menu bar is visible.')
+    wallpaper = await snapshot(background)
     original = initial.active
     const names = wm.workspaces?.names || '0123456789'
     ;[main, spare] = [...names].filter(n => /^\d$/.test(n) && !initial.workspaces[n] && !wm.workspaces?.overrides?.[n])
