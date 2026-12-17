@@ -4,7 +4,8 @@ const { canvas, box, text, center, blue } = require('./overlay')
 function menu(display, title, prefix, groups, footer = []) {
   const { area, space } = display
   const cols = groups.length, rows = Math.max(...groups.map(group => group.rows.length))
-  const w = Math.min(area.w - 24, cols === 1 ? 412 : 686)
+  const longest = Math.max(0, ...groups.flatMap(g => g.rows.map(r => r.key.length)))
+  const w = Math.min(area.w - 24, Math.max(cols === 1 ? 412 : 686, 42 + cols * (longest * 8 + 153)))
   const h = 142 + 31 * rows, frame = center(area, w, h)
   frame.y = area.y + area.h - h - 22
   const muted = '#abb3c4', dim = '#737b8c', accent = '#a8cbff'
@@ -33,8 +34,9 @@ function menu(display, title, prefix, groups, footer = []) {
   elements.push(box(21, h - 48, w - 42, 1, '#343943', 0))
   footer.forEach(({ key, label: name }, i) => {
     const x = 21 + i * w / 5
-    label(key, x, h - 34, 18, 13, accent)
-    label(name, x + 20, h - 33, w / 5 - 20, 12, muted)
+    const cap = Math.max(20, key.length * 8 + 8)
+    label(key, x, h - 34, cap, 13, accent)
+    label(name, x + cap, h - 33, w / 5 - cap, 12, muted)
   })
   label('Esc  Cancel', 21, h - 33, w - 42, 12, muted, 'right')
   return canvas(frame).appendElements(elements).show()

@@ -1,5 +1,7 @@
 const { canvas, center, text, box, blue } = require('./overlay')
 const { watch, unwatch, presses } = require('./input')
+const { matches } = require('./keybindings')
+const config = require('./config')
 
 const previewH = 110, minCardW = 80, maxCardW = 300, gap = 8, padding = 10
 const headerH = 30, footerH = 22, maxRows = 4, radius = 8, cacheLimit = 32
@@ -57,6 +59,9 @@ function shrink(image, width) {
 }
 
 function start(desktop, focused, select) {
+  const { picker, pickerAll, directions } = config.keybindings
+  const moves = directions.map(d => d.key)
+  const hintKeys = moves.join(' ')
   const held = new Set(), previews = new Map()
   let session
   function cancel() {
@@ -94,8 +99,8 @@ function start(desktop, focused, select) {
     const name = desktop.active.space?.name
     const heading = !name ? 'Windows' : all ? 'All workspaces' : w < 240 ? name : 'Workspace ' + name
     const hint = invalid ? `No window ${digits}` : digits ? `Go to: ${digits}`
-      : s.persistent ? 'hjkl / Tab · number · Enter to select · q / Esc to cancel'
-      : w < 240 ? 'hjkl · Tab · Esc' : 'Tab or H J K L · number · Esc'
+      : s.persistent ? `${hintKeys} / Tab · number · Enter to select · q / Esc to cancel`
+      : w < 240 ? `${hintKeys} · Tab · Esc` : `Tab or ${hintKeys} · number · Esc`
     const elements = [box(0, 0, w, h),
       text(heading, padding, 4, w - padding * 2, headerH - 8, 12, undefined, 'left'),
       text(`${index + 1} / ${entries.length}`, padding, 4, w - padding * 2, headerH - 8, 11, { white: 0.65 }, 'right'),
@@ -131,18 +136,19 @@ function start(desktop, focused, select) {
     s.layer ||= canvas(position)
     s.layer.setFrame(position).replaceElements(elements).show()
   }
-  function open(all, backwards, persistent = false) {
+  function open(all, backwards, chord) {
+    const persistent = !chord
     const entries = desktop.windows(all)
     if (!desktop.active.space) all = false
     if (!entries.length) return
     const area = desktop.active.area
     const sizes = entries.map(item => { try { return item.window.frame } catch { return { w: 0, h: 0 } } })
     const index = backwards ? entries.length - 1 : entries[0] === focused() ? 1 % entries.length : 0
-    const s = session = { entries, area, all, index, persistent, layout: arrange(sizes, area, all, persistent), digits: '',
+    const s = session = { entries, area, all, index, persistent, chord, layout: arrange(sizes, area, all, persistent), digits: '',
       requested: new Set(), icons: new Map(), capture: hs.permissions.checkScreenRecording() }
     if (!persistent) s.release = hs.timer.doEvery(0.02, () => {
       if (!tap.isEnabled()) cancel()
-      else if (!hs.eventtap.currentModifiers().includes('cmd')) finish()
+      else if (!hs.eventtap.currentModifiers().includes(chord[0][0])) finish()
     })
     hs.timer.doAfter(0, () => draw(s))
   }
@@ -153,14 +159,14 @@ function start(desktop, focused, select) {
       if (s.entries[Number(s.digits) - 1]) s.index = Number(s.digits) - 1
     } else {
       s.digits = ''
-      if (key === 'j' || key === 'k') {
+      if (key === moves[1] || key === moves[2]) {
         // Pick the card in the next row whose centre is closest to this one.
         const { rows, cards } = s.layout, current = cards[s.index]
-        const row = rows[(current.row + (key === 'j' ? 1 : -1) + rows.length) % rows.length]
+        const row = rows[(current.row + (key === moves[1] ? 1 : -1) + rows.length) % rows.length]
         s.index = row.items.reduce((best, i) =>
           Math.abs(cards[i].center - current.center) < Math.abs(cards[best].center - current.center) ? i : best)
       } else if (key !== 'delete') {
-        const delta = key === 'h' || (key === 'tab' && backwards) ? -1 : 1
+        const delta = key === moves[0] || (key === 'tab' && backwards) ? -1 : 1
         s.index = (s.index + delta + n) % n
       }
     }
@@ -170,7 +176,7 @@ function start(desktop, focused, select) {
   const tap = watch([...presses, 'keyUp', 'flagsChanged'], (e, type) => {
     if (type === 'keyUp') return held.delete(e.keyCode)
     if (type === 'flagsChanged') {
-      if (session && !session.persistent && !e.flags.includes('cmd')) finish()
+      if (session && !session.persistent && !e.flags.includes(session.chord[0][0])) finish()
       return false
     }
     if (type !== 'keyDown') {
@@ -180,7 +186,7 @@ function start(desktop, focused, select) {
     const flags = e.flags, ctrl = flags.includes('ctrl'), shift = flags.includes('shift')
     const key = hs.keycodes.names[e.keyCode], digit = /^\d$/.test(key)
     if (held.has(e.keyCode) && (digit || !session)) return true
-    const navigate = ['tab', 'h', 'j', 'k', 'l', 'delete'].includes(key) || digit && !shift
+    const navigate = key === 'tab' || moves.includes(key) || key === 'delete' || digit && !shift
     if (session && key === 'escape') { cancel(); held.add(e.keyCode); return true }
     if (session?.persistent) {
       held.add(e.keyCode)
@@ -191,16 +197,23 @@ function start(desktop, focused, select) {
       } else if (navigate) move(key, shift)
       return true
     }
-    if (!flags.includes('cmd') || flags.includes('alt') || (ctrl && session && !session.all && desktop.active.space) ||
-        (session ? !navigate : key !== 'tab')) {
-      cancel()
-      return false
+    if (session) {
+      const [mods, trigger] = session.chord
+      const repeat = e.keyCode === hs.keycodes.map[trigger]
+      if (!flags.includes(mods[0]) || flags.some(m => ['cmd', 'ctrl', 'alt'].includes(m) && !mods.includes(m)) ||
+          (!repeat && !navigate)) {
+        cancel()
+        return false
+      }
+      move(repeat ? 'tab' : key, shift)
+    } else {
+      const all = pickerAll && matches(pickerAll, e, true)
+      if (!all && !(picker && matches(picker, e, true))) return false
+      open(!!all, shift, all ? pickerAll : picker)
     }
     held.add(e.keyCode)
-    if (session) move(key, shift)
-    else open(ctrl, shift)
     return true
   })
-  return { open: all => open(all, false, true), active: () => !!session, cancel, stop() { cancel(); unwatch(tap) } }
+  return { open: all => open(all, false), active: () => !!session, cancel, stop() { cancel(); unwatch(tap) } }
 }
 module.exports = { start }

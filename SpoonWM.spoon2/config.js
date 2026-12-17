@@ -1,5 +1,5 @@
 // hs.spoons.use applies the caller's options to the Spoon before start().
-function configure({ layout = {}, workspaces = {}, displays = {}, rules = [] }) {
+function configure({ layout = {}, workspaces = {}, displays = {}, rules = [], keybindings, rex }) {
   config.layout = {
     default: 'scrolling', gap: 5, resizeStep: 0.05,
     ...layout,
@@ -8,6 +8,7 @@ function configure({ layout = {}, workspaces = {}, displays = {}, rules = [] }) 
     popup: { width: 0.8, height: 0.85, ...layout.popup },
   }
   config.workspaces = { names: '0123456789', overrides: {}, ...workspaces }
+  config.keybindings = require('./keybindings').configure(keybindings, config.workspaces.names, rex?.shortcuts)
   config.displays = displays
   config.rules = rules
 }
