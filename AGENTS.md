@@ -1,0 +1,24 @@
+# Working on SpoonWM
+
+## Runtime
+
+SpoonWM runs in Hammerspoon 2's JavaScript runtime on macOS. The CommonJS modules in `SpoonWM.spoon2/` use the host's `hs` global and geometry types such as `HSRect`. Check the installed API declarations in `/Applications/Hammerspoon 2.app/Contents/Resources/hammerspoon.d.ts`. Hammerspoon 1 Lua examples use different APIs.
+
+To test a checkout, replace `source` in the [README setup](README.md#install) with `path: '/absolute/path/to/SpoonWM.spoon2'` and reload. A source install uses the installed copy even after you edit the checkout. Get permission before editing the user's configuration or taking keyboard focus.
+
+## Code map
+
+- `init.js` exposes the Spoon API. `config.js` applies defaults before `manager.js` starts watchers and controls. Pair each registration with cleanup in `stop()`.
+- `registry.js` reconciles window filter events with Accessibility (AX) scans. A missing AX handle can be temporary. Preserve the layout slot during recovery.
+- `manager.js` applies window rules, selects the focused item and saves state in `hs.userdefaults`. Preserve compatibility with `spoonwm.layout`, `spoonwm.mode` and `spoonwm.popups`. Don't clear the user's defaults to test a change.
+- `desktop.js` assigns virtual workspaces to displays. `workspace.js` owns focus history and scrolling columns. `bsp.js` owns the split tree. Keep both layouts consistent when adding or removing a tile.
+- `placement.js` writes and verifies window frames. It parks off-screen windows with one pixel visible rather than minimizing them. In normal mode, `normal.js` limits placement to summoned popups.
+- `keybindings.js` validates shortcuts. `controls.js` dispatches commands through hotkeys and the event taps in `input.js`. The command menu and picker use `hud.js`, `picker.js` and shared canvas helpers in `overlay.js`. `indicator.js` draws the menu bar icon.
+
+## Debugging and verification
+
+In the Hammerspoon 2 console, use `hs.spoons.SpoonWM.status()` for workspace membership, focus and parked windows. `inspect()` on the same object shows the focused window and matching rules. Use `logs().slice(-20)` for recent events. `reconcile()` forces a rescan and can move windows.
+
+There is no automated test runner. Use `node --check` on changed JavaScript files for syntax only. For layout changes, open sample windows, switch between scrolling and BSP, then move a window to another workspace and back. Check focus and visible frames against `status()`. For persistence changes, verify the layout survives a reload.
+
+The [demo recorder](README.md#record-the-demo) drives the running Spoon with real keystrokes and replaces the ignored `demo.mp4`. It checks several layout transitions but doesn't verify every frame. Review the video before publishing it.
