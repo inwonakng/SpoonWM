@@ -30,9 +30,3 @@ SpoonWM starts arranging open windows immediately. Press **Ctrl+W** to open the 
 | Command + Tab | Pick a window on this workspace. Add Control to include all workspaces. |
 
 To keep the macOS app switcher, add `config: { keybindings: { picker: false } },` beside `start`. See the [layout and workspace defaults](SpoonWM.spoon2/config.js) and [keybindings](SpoonWM.spoon2/keybindings.js).
-
-## Record the demo
-
-Run [`./demo/record.sh`](demo/record.sh) from the repository root to generate `demo.mp4`. The recorder needs `swiftc`, FFmpeg, the `hs2` CLI, and `hs.ipc.start()` in `init.js`. Grant Hammerspoon 2 Screen Recording access.
-
-Use one display with a visible menu bar, default shortcuts and two unused numbered workspaces. Leave the keyboard and mouse idle until export. The video includes your wallpaper and menu bar.

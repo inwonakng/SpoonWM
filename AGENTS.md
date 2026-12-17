@@ -21,4 +21,8 @@ In the Hammerspoon 2 console, use `hs.spoons.SpoonWM.status()` for workspace mem
 
 There is no automated test runner. Use `node --check` on changed JavaScript files for syntax only. For layout changes, open sample windows, switch between scrolling and BSP, then move a window to another workspace and back. Check focus and visible frames against `status()`. For persistence changes, verify the layout survives a reload.
 
-The [demo recorder](README.md#record-the-demo) drives the running Spoon with real keystrokes and replaces the ignored `demo.mp4`. It checks several layout transitions but doesn't verify every frame. Review the video before publishing it.
+## Record the demo
+
+Run [`./demo/record.sh`](demo/record.sh) from the repository root with `swiftc`, FFmpeg and `hs2` on the path. Hammerspoon 2 needs `hs.ipc.start()` in `init.js` and Screen Recording access. Use one display with a visible menu bar, default shortcuts and two unused numbered workspaces.
+
+The recorder sends real keystrokes to the running Spoon and replaces the ignored `demo.mp4`. Leave the keyboard and mouse idle until export. Review the video before publishing it, especially the wallpaper and menu bar.
