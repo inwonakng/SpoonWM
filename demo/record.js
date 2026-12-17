@@ -44,11 +44,9 @@
         Math.abs(w.X + w.Width / 2 - area.x - area.w / 2) <= 1 &&
         Math.abs(w.Y + w.Height / 2 - area.y - area.h / 2) <= 1 && w.Height === 200)
       check(matches.length === 1, `Cannot identify the workspace picker: ${data}`)
-      const { id, Width, Height } = matches[0]
-      const scale = Math.min(2, 1000 / Width)
-      const w = Width * scale, h = Height * scale
+      const { id, X: x, Y: y, Width: w, Height: h } = matches[0]
       return { type: 'image', image: await hs.window.snapshotForID(id, true), imageScaling: 'scaleToFit',
-        frame: { x: 640 - w / 2, y: 324 - h / 2, w, h } }
+        frame: videoFrame({ x, y, w, h }) }
     }
     throw new Error('No picker metadata')
   }
@@ -56,10 +54,10 @@
   const box = (x, y, w, h, fillColor, roundedRectRadii = 0) => ({ type: 'rectangle', action: 'fill',
     frame: { x, y, w, h }, fillColor, roundedRectRadii })
   const label = (text, x, w, textColor, textAlignment = 'left') => ({ type: 'text', text, textColor,
-    textAlignment, textSize: 23, frame: { x, y: 668, w, h: 36 } })
+    textAlignment, textSize: 22, frame: { x, y: 657, w, h: 34 } })
   function videoFrame(f) {
-    const scale = Math.min(1280 / area.w, 648 / area.h)
-    return { x: 640 + (f.x - area.x - area.w / 2) * scale, y: 324 + (f.y - area.y - area.h / 2) * scale,
+    const scale = Math.min(1280 / area.w, 720 / area.h)
+    return { x: 640 + (f.x - area.x - area.w / 2) * scale, y: 360 + (f.y - area.y - area.h / 2) * scale,
       w: f.w * scale, h: f.h * scale }
   }
   async function shot(seconds, caption, keys = '', validate = () => true) {
@@ -78,13 +76,14 @@
         layers.push({ type: 'rectangle', action: 'stroke', frame, strokeColor: '#36bcaa', strokeWidth: 4, roundedRectRadii: 10 })
       }
     }
+    if (picking) layers.push(box(0, 0, 1280, 720, { white: 0, alpha: 0.5 }), await pickerImage())
     layers.push({ type: 'resetClip' })
-    if (picking) layers.push(box(0, 0, 1280, 648, { white: 0, alpha: 0.5 }), await pickerImage())
     const shortcut = keys.replaceAll('alt', 'Opt').replaceAll('shift', 'Shift').replaceAll('ctrl', 'Ctrl')
       .replaceAll('return', 'Enter').replaceAll(' ', '   ')
-    layers.push(box(0, 648, 1280, 72, '#192433'), label('SpoonWM', 28, 130, '#7de6cc'),
-      box(160, 665, 44, 38, '#314257', 8), label(status.active, 160, 44, '#f5f8ff', 'center'),
-      label(caption, 230, 700, '#f5f8ff'), label(shortcut, 930, 314, '#b6cef9', 'right'))
+    layers.push(box(112, 640, 1056, 62, { red: 0.07, green: 0.11, blue: 0.17, alpha: 0.9 }, 14),
+      label('SpoonWM', 136, 120, '#7de6cc'), box(258, 652, 44, 38, '#314257', 8),
+      label(status.active, 258, 44, '#f5f8ff', 'center'), label(caption, 324, 590, '#f5f8ff'),
+      label(shortcut, 914, 230, '#b6cef9', 'right'))
     const canvas = hs.canvas.create({ x: 0, y: 0, w: 1280, h: 720 })
     const file = `frame${frames.length}.png`
     try {
