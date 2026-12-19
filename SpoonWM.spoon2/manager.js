@@ -31,12 +31,22 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
 
   const saved = tiling ? JSON.parse(hs.userdefaults.get(key) || '{}') : {}
   const popups = JSON.parse(hs.userdefaults.get(popupKey) || '{}')
+  const framesKey = 'spoonwm.popupFrames'
+  const popupFrames = JSON.parse(hs.userdefaults.get(framesKey) || '{}')
   const windows = new Map(), missing = new Map()
   const desktop = tiling ? new Desktop(saved) : new NormalDesktop(windows)
   const managed = tiling ? windows : desktop.popups
   const current = () => desktop.active.space
   function save() {
     if (tiling) hs.userdefaults.set(key, JSON.stringify(desktop.capture(windows)))
+  }
+  // Frame preferences outlive the Rex session and follow the physical display.
+  function savePopupFrame(item) {
+    const screen = item.window.screen
+    if (!screen) return
+    const frames = popupFrames[screen.uuid] ||= {}
+    frames[item.summoned] = { frame: item.placement.target, area: screen.frame.toJSON() }
+    hs.userdefaults.set(framesKey, JSON.stringify(popupFrames))
   }
   // Carry popup ownership across a reload without modifying the saved tiled layout.
   function savePopups() {
@@ -266,6 +276,7 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
     cancelActivation()
     picker?.cancel()
     controls?.hide()
+    for (const d of displays) d.popupFrames = popupFrames[d.id] ||= {}
     desktop.update(displays, hs.screen.main()?.uuid)
     indicator?.refresh(desktop.displays)
     rescan()
@@ -413,7 +424,9 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
       const item = managed.get(win.id)
       if (!tiling && !item) return
       if (item && !item.inactive && !item.window.isFullscreen) {
-        if (placement.moved(item)) checkpoint()
+        if (!placement.moved(item)) return
+        if (item.summoned) savePopupFrame(item)
+        else checkpoint()
         return
       }
     }

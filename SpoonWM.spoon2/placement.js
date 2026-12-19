@@ -4,20 +4,22 @@ const rect = f => new HSRect(f.x, f.y, f.w, f.h)
 const equal = (a, b) => a && b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h
 const clamp = (n, start, length, size) => Math.max(start, Math.min(n, start + length - size))
 
-function floatFrame(item, area) {
+function floatFrame(item, { area, popupFrames }) {
   if (item.zoom) return area
-  if (item.summoned) {
+  const saved = item.summoned && !item.popupSize && popupFrames[item.summoned]
+  if (item.summoned && !saved) {
     const w = Math.min(area.w, item.popupSize?.w ?? Math.floor(area.w * config.layout.popup.width))
     const h = Math.min(area.h, item.popupSize?.h ?? Math.floor(area.h * config.layout.popup.height))
     return { x: area.x + Math.floor((area.w - w) / 2), y: area.y + Math.floor((area.h - h) / 2), w, h }
   }
-  const f = item.floatFrame ||= item.original, source = item.floatArea ||= area
+  const f = saved ? saved.frame : (item.floatFrame ||= item.original)
+  const source = saved ? saved.area : (item.floatArea ||= area)
   const sx = area.w / source.w, sy = area.h / source.h
   const w = Math.min(area.w, Math.round(f.w * sx)), h = Math.min(area.h, Math.round(f.h * sy))
   const target = { x: clamp(area.x + Math.round((f.x - source.x) * sx), area.x, area.w, w),
     y: clamp(area.y + Math.round((f.y - source.y) * sy), area.y, area.h, h), w, h }
   // A window first observed while parked has no usable saved position yet.
-  if (f.x >= source.x + source.w - 1) {
+  if (!saved && f.x >= source.x + source.w - 1) {
     item.floatFrame = target
     item.floatArea = area
   }
@@ -98,9 +100,12 @@ function moved(item) {
   const frame = item.window.frame?.toJSON()
   if (!frame || matches(item, request.fitted || request.target, frame)) return
   // A delayed parking move is not a user drag. macOS may adjust its y.
-  if (item.floating && !item.summoned && !item.zoom && request.area && frame.x !== request.parkingX) {
-    item.floatFrame = request.target = frame
-    item.floatArea = request.area
+  if (item.floating && !item.popupSize && !item.zoom && request.area && frame.x !== request.parkingX) {
+    request.target = frame
+    if (!item.summoned) {
+      item.floatFrame = frame
+      item.floatArea = request.area
+    }
     request.corrected = request.failed = false
     return true
   }
@@ -160,7 +165,7 @@ function apply(desktop, windows, reflow) {
     if (!space) {
       for (const item of windows.values()) {
         if (item.inactive || item.display !== d.id) continue
-        visible.set(item, floatFrame(item, area))
+        visible.set(item, floatFrame(item, d))
         prepare(batch, item, visible.get(item), area)
       }
       continue
@@ -175,7 +180,7 @@ function apply(desktop, windows, reflow) {
       visible.set(item, f)
     }
     for (const item of space.recent) {
-      if (item.floating && !item.inactive) visible.set(item, floatFrame(item, area))
+      if (item.floating && !item.inactive) visible.set(item, floatFrame(item, d))
       if (visible.has(item)) prepare(batch, item, visible.get(item), area)
     }
   }
