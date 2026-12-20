@@ -5,6 +5,16 @@ const roles = new Set(['AXButton', 'AXLink', 'AXTextField', 'AXTextArea', 'AXSea
   'AXPopUpButton', 'AXMenuButton', 'AXMenuBarItem', 'AXMenuItem', 'AXMenuItemButton', 'AXComboBox', 'AXRow', 'AXTab',
   'AXDisclosureTriangle', 'AXSlider', 'AXIncrementor', 'AXSwitch'])
 
+// WebKit exposes AXPress on the entire details section, but only its header toggles it.
+function hasVisibleDisclosure(s, e, clip) {
+  const children = e.attributeValue('AXVisibleChildren') || e.children()
+  return children.some(child => {
+    if (child.role !== 'AXDisclosureTriangle' || child.attributeValue('AXEnabled') === false) return false
+    const frame = child.frame, part = frame && nav.intersection(clip, frame)
+    return part && s.visible(part)
+  })
+}
+
 async function scan(s, search) {
   const targets = [], seen = new Set(), bounds = s.win?.frame
   const pointers = !search && s.win && s.app.bundleID === 'com.apple.Safari' ? safari.scan(s.win.id, limit) : []
@@ -32,7 +42,10 @@ async function scan(s, search) {
   let viewport
   await s.walk((e, role, visible, clip, frame) => {
     if (role === 'AXWebArea') viewport ||= clip
-    if (frame && (roles.has(role) || e.actionNames().includes('AXPress'))) add(e, visible)
+    if (frame && (roles.has(role) || e.actionNames().includes('AXPress'))) {
+      if (!search && role === 'AXGroup' && e.subrole === 'AXDetails' && hasVisibleDisclosure(s, e, clip)) return
+      add(e, visible)
+    }
     return targets.length < limit
   })
   if (viewport) safari.append(s, targets, await pointers, viewport, limit)
