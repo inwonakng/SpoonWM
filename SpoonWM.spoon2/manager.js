@@ -92,26 +92,20 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
     const request = { target, raised }
     request.input = watch(presses, () => { cancelActivation(); refresh() }, true)
     activation = request
-    function check(final, verifyOnly = false) {
+    function check(final) {
       if (activation !== request) return
       const actual = focused()
       if (windows.get(target.id) !== target || current().latest() !== target) return cancelActivation()
       if (!request.corrected && actual !== target && actual?.pid === target.pid) {
         request.corrected = true
-        if (actual.pinned) log('pin-took-focus', actual, 'target=' + target.id)
         target.window.becomeMain()
         target.window.raise()
-      } else {
-        // An app can finish ordering its windows after the focus notification.
-        // Check again as activation settles, but never fight a pin that takes focus.
-        const repaired = !verifyOnly && !request.corrected && actual === target && placement.raisePins(desktop, raised)
-        if (final && !repaired) {
-          cancelActivation()
-          if (actual !== target) refresh()
-          return
-        }
+      } else if (final) {
+        cancelActivation()
+        if (actual !== target) refresh()
+        return
       }
-      request.timer = hs.timer.doAfter(final ? 0.1 : 0.2, () => check(true, final))
+      request.timer = hs.timer.doAfter(final ? 0.1 : 0.2, () => check(true))
     }
     request.timer = hs.timer.doAfter(0.1, () => check(false))
   }
@@ -124,11 +118,8 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
     const target = current().latest()
     if (debugging) console.log(`${desktop.active.name}:${current().name} focus=${target?.id} columns=${current().columns.length}`)
     indicator.update(desktop.displays)
-    if (!selecting) placement.raisePins(desktop, raised)
     if (activation) for (const item of raised) activation.raised.add(item)
-    else if (!selecting && target && (raised.size || current().recent.some(i => i.pinned && !i.inactive))) {
-      expectFocus(target, raised)
-    }
+    else if (!selecting && raised.size && target) expectFocus(target, raised)
     return raised
   }
 
@@ -146,15 +137,13 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
       return
     }
     const actual = focused()
-    if (tiling && actual === item) placement.raisePins(desktop, raised)
-    if (actual === item && !raised?.size) return
-    if (tiling) expectFocus(item, raised)
+    if (tiling && (actual !== item || raised.size)) expectFocus(item, raised)
     if (actual !== item) {
       item.window.becomeMain()
       if (actual?.pid !== item.pid) item.window.application?.setFrontmost(false)
       if (!raised?.has(item)) item.window.raise()
-      if (tiling) placement.raisePins(desktop, raised)
     }
+    if (tiling) placement.updatePins(item.workspace, item)
   }
 
   function track(win, summoned = false) {
@@ -261,8 +250,7 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
       return
     }
     const item = focused()
-    // A delayed activation can raise the selected window again without changing recency.
-    if (focusChanged && item && item === before && !activation?.corrected && current().recent.some(i => i.pinned)) changed = true
+    const refocused = focusChanged
     focusChanged = false
     if (activation && (current().latest() !== activation.target || !activation.input.isEnabled() ||
         item && item.pid !== activation.target.pid && !activation.raised.has(item))) cancelActivation()
@@ -279,6 +267,9 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
       changed = true
     }
     if (changed) render()
+    if (item?.workspace && (refocused || item !== before || force)) {
+      placement.updatePins(item.workspace, activation ? undefined : item)
+    }
   }
 
   function screens() {

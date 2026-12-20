@@ -50,13 +50,15 @@ function write(item, target, moveOnly, retry = false) {
 }
 
 function updateAccent(item, frame) {
-  if (!frame) {
+  // The canvas floats independently of its window. Hide it when another window covers the top edge.
+  const center = frame && new HSPoint(Math.round(frame.x + frame.w / 2), frame.y + 2)
+  if (!center || hs.window.windowAtPoint(center)?.id !== item.id) {
     item.accent?.destroy()
     item.accent = undefined
     return
   }
   const w = 64, h = 4
-  const position = { x: Math.round(frame.x + (frame.w - w) / 2), y: frame.y, w, h }
+  const position = { x: center.x - w / 2, y: frame.y, w, h }
   if (item.accent) item.accent.setFrame(position)
   else item.accent = canvas(position).level('floating').appendElements([box(0, 0, w, h, blue, 2)]).show()
 }
@@ -115,7 +117,7 @@ function moved(item) {
   const pinned = item.pinned && request.area
   if (request.check && !pinned) return
   const frame = item.window.frame?.toJSON()
-  if (pinned) updateAccent(item, frame)
+  if (item.workspace && item.floating && request.area) updatePins(item.workspace)
   if (request.check || !frame || matches(item, request.fitted || request.target, frame)) return
   // A delayed parking move is not a user drag. macOS may adjust its y.
   if (item.floating && !item.popupSize && !item.zoom && request.area && frame.x !== request.parkingX) {
@@ -227,24 +229,14 @@ function apply(desktop, windows, reflow) {
   return raised
 }
 
-// AX raises are temporary. Check the actual order after layout and focus changes,
-// and raise only visible pins, oldest first, without activating their apps.
-function raisePins(desktop, raised) {
-  let order, repaired = false
-  for (const { space } of desktop.displays) {
-    const pins = space.recent.filter(i => i.pinned && i.placement?.area)
-    if (!pins.length) continue
-    order ||= new Map(hs.window.orderedWindows().map((w, i) => [w.id, i]))
-    const covered = space.recent.some(i => !i.pinned && i.placement?.area &&
-      pins.some(pin => order.get(i.id) < order.get(pin.id)))
-    if (!covered) continue
-    for (const pin of pins.reverse()) {
-      pin.window.raise()
-      raised.add(pin)
-      repaired = true
-    }
+// AXRaise can take keyboard focus within an app. Only raise other apps' pins,
+// once per focus change, and leave the selected window alone.
+function updatePins(space, target) {
+  const pins = space.recent.filter(i => i.pinned && i.placement?.area)
+  if (target && !target.pinned) {
+    for (const pin of pins.reverse()) if (pin.pid !== target.pid) pin.window.raise()
   }
-  return repaired
+  for (const pin of pins) updateAccent(pin, pin.window.frame)
 }
 
 function release(item) {
@@ -254,4 +246,4 @@ function release(item) {
   if (screen) item.window.moveAndResize(rect(item.original).fit(screen.frame), 0)
 }
 
-module.exports = { apply, raisePins, moved, invalidate, release, verify }
+module.exports = { apply, updatePins, moved, invalidate, release, verify }
