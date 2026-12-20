@@ -92,20 +92,26 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
     const request = { target, raised }
     request.input = watch(presses, () => { cancelActivation(); refresh() }, true)
     activation = request
-    function check(final) {
+    function check(final, verifyOnly = false) {
       if (activation !== request) return
       const actual = focused()
       if (windows.get(target.id) !== target || current().latest() !== target) return cancelActivation()
       if (!request.corrected && actual !== target && actual?.pid === target.pid) {
         request.corrected = true
+        if (actual.pinned) log('pin-took-focus', actual, 'target=' + target.id)
         target.window.becomeMain()
         target.window.raise()
-      } else if (final) {
-        cancelActivation()
-        if (actual !== target) refresh()
-        return
+      } else {
+        // An app can finish ordering its windows after the focus notification.
+        // Check again as activation settles, but never fight a pin that takes focus.
+        const repaired = !verifyOnly && !request.corrected && actual === target && placement.raisePins(desktop, raised)
+        if (final && !repaired) {
+          cancelActivation()
+          if (actual !== target) refresh()
+          return
+        }
       }
-      request.timer = hs.timer.doAfter(final ? 0.1 : 0.2, () => check(true))
+      request.timer = hs.timer.doAfter(final ? 0.1 : 0.2, () => check(true, final))
     }
     request.timer = hs.timer.doAfter(0.1, () => check(false))
   }
@@ -120,7 +126,9 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
     indicator.update(desktop.displays)
     if (!selecting) placement.raisePins(desktop, raised)
     if (activation) for (const item of raised) activation.raised.add(item)
-    else if (!selecting && raised.size && target) expectFocus(target, raised)
+    else if (!selecting && target && (raised.size || current().recent.some(i => i.pinned && !i.inactive))) {
+      expectFocus(target, raised)
+    }
     return raised
   }
 
