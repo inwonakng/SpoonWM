@@ -1,4 +1,7 @@
 const config = require('./config')
+const nav = require('./nav')
+const hints = require('./hints')
+const scroll = require('./scroll')
 const { watch, unwatch, presses } = require('./input')
 const { panel, notice, pretty, jsonPanel } = require('./overlay')
 const { menu } = require('./hud')
@@ -94,7 +97,10 @@ function start(desktop, { select, render, inspect, reload, toggleMode, summon, s
       }
       const common = [shortcut('Inspect', bindings.inspect), row(prefix + ' twice', 'Pass through')]
       const pickers = [shortcut('Windows', bindings.picker), shortcut('All windows', bindings.pickerAll)]
-      if (!space) return { title: 'Shortcuts', groups: [group('Windows', ...pickers, ...common)] }
+      const navigation = group('Navigation', shortcut('Click hints', bindings.clickHints),
+        shortcut('Click search', bindings.clickSearch), shortcut('Scroll', bindings.scroll))
+      const navGroups = navigation.rows.length ? [navigation] : []
+      if (!space) return { title: 'Shortcuts', groups: [group('Windows', ...pickers, ...common), ...navGroups] }
       return { title: 'Shortcuts', groups: [
         group('Windows', ...series('Focus', directions.map(d => 'focus' + d.edge)),
           ...series('Move', directions.map(d => 'move' + d.edge)), shortcut('Switch layer', bindings.switchLayer),
@@ -104,6 +110,7 @@ function start(desktop, { select, render, inspect, reload, toggleMode, summon, s
           shortcut('Send', sendWorkspaceMods && [sendWorkspaceMods, 'ID']), shortcut('Previous', bindings.previousWorkspace),
           ...series('Display', ['previousDisplay', 'nextDisplay']), ...series('Send to display', ['sendPreviousDisplay', 'sendNextDisplay']),
           ...series('Swap displays', ['swapPreviousDisplay', 'swapNextDisplay']), ...pickers),
+        ...navGroups,
       ] }
     }
     if (!space) {
@@ -198,8 +205,19 @@ function start(desktop, { select, render, inspect, reload, toggleMode, summon, s
     const { minWidth, maxWidth } = layout.scrolling
     column.width = Math.min(maxWidth, Math.max(minWidth, column.width + delta))
   }
-  const controls = { hide, refresh, stop() { unwatch(tap); hide(); resize.destroy(); keys.forEach(key => key.destroy()) } }
+  function stop() {
+    unwatch(tap)
+    nav.close()
+    scroll.stop()
+    hide()
+    resize.destroy()
+    keys.forEach(key => key.destroy())
+  }
+  const controls = { hide, refresh, stop }
   bind(bindings.inspect, details)
+  bind(bindings.clickHints, () => nav.toggle('hint', hints.setup))
+  bind(bindings.clickSearch, () => nav.toggle('search', hints.setup))
+  bind(bindings.scroll, () => nav.toggle('scroll', scroll.setup))
   if (!current()) return controls
   for (const name of workspaces.names) {
     bind(workspaceMods && [workspaceMods, name.toLowerCase()], () => switchTo(desktop.spaces[name]))

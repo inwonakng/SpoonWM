@@ -2,6 +2,7 @@ const alt = ['alt'], shift = ['alt', 'shift'], ctrl = ['alt', 'ctrl']
 const defaults = {
   leader: [['ctrl'], 'w'], inspect: [shift, 'd'],
   picker: [['cmd'], 'tab'], pickerAll: [['cmd', 'ctrl'], 'tab'],
+  clickHints: [['ctrl', 'cmd'], 'space'], clickSearch: [['ctrl', 'cmd'], '/'], scroll: [['ctrl', 'alt'], 'space'],
   previousWorkspace: [alt, 'tab'],
   previousDisplay: [alt, '['], nextDisplay: [alt, ']'],
   sendPreviousDisplay: [shift, '['], sendNextDisplay: [shift, ']'],
