@@ -130,11 +130,6 @@ function start(desktop, { select, render, inspect, reload, toggleMode, summon, s
         row(m.windows, 'Workspace windows', () => picker.open(false), !!picker && !!item),
         row(m.resize, 'Resize', () => startResize(item), tiled && !item.zoom && (!bsp || split)),
         row(m.float, item?.floating ? 'Tile window' : 'Float window', () => toggleFloat(space, item), !!item),
-        row(m.pin, item?.pinned ? 'Unpin window' : 'Pin on top', () => {
-          item.pinned = !item.pinned
-          if (!item.floating) toggleFloat(space, item)
-          else render()
-        }, !!item),
         row(m.zoom, item?.zoom ? 'Unzoom' : 'Zoom', () => zoom(space, item), !!item)),
       group('Layout', row(m.balance, bsp ? 'Balance' : 'Reset width', () => {
         if (bsp) space.bsp.balance(area)
