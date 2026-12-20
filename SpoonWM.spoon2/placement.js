@@ -1,4 +1,5 @@
 const config = require('./config')
+const { canvas, pinBadge } = require('./overlay')
 
 const rect = f => new HSRect(f.x, f.y, f.w, f.h)
 const equal = (a, b) => a && b && a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h
@@ -48,7 +49,19 @@ function write(item, target, moveOnly, retry = false) {
   }
 }
 
+function updateBadge(item, frame) {
+  if (!frame) {
+    item.badge?.destroy()
+    item.badge = undefined
+    return
+  }
+  const position = { x: frame.x + frame.w - 29, y: frame.y + 5, w: 22, h: 20 }
+  if (item.badge) item.badge.setFrame(position)
+  else item.badge = canvas(position).level('floating').appendElements(pinBadge(0, 0)).show()
+}
+
 function invalidate(item) {
+  updateBadge(item)
   item.placement?.check?.stop()
   item.placement = item.scrollFit = undefined
 }
@@ -61,6 +74,7 @@ function verify(item, request = item.placement, late = false) {
     if (item.placement !== request) return
     request.check = undefined
     const { target, area } = request, actual = item.window.frame
+    if (item.pinned && area) updateBadge(item, actual)
     if (matches(item, request.fitted || target, actual)) {
       // A settled float can drift again later without a new layout request.
       if (area && item.floating && !item.summoned) request.corrected = false
@@ -96,9 +110,12 @@ function verify(item, request = item.placement, late = false) {
 
 function moved(item) {
   const request = item.placement
-  if (!request || request.check) return
+  if (!request) return
+  const pinned = item.pinned && request.area
+  if (request.check && !pinned) return
   const frame = item.window.frame?.toJSON()
-  if (!frame || matches(item, request.fitted || request.target, frame)) return
+  if (pinned) updateBadge(item, frame)
+  if (request.check || !frame || matches(item, request.fitted || request.target, frame)) return
   // A delayed parking move is not a user drag. macOS may adjust its y.
   if (item.floating && !item.popupSize && !item.zoom && request.area && frame.x !== request.parkingX) {
     request.target = frame
@@ -201,6 +218,10 @@ function apply(desktop, windows, reflow) {
     }
   }
   for (const c of batch) if (c.write || (c.item.summoned && c.area)) verify(c.item)
+  for (const item of windows.values()) {
+    if (item.pinned && visible.has(item)) updateBadge(item, item.window.frame)
+    else if (item.badge) updateBadge(item)
+  }
   for (const d of desktop.displays) if (d.space) stack(d, visible, raised)
   return raised
 }

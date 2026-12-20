@@ -1,4 +1,4 @@
-const { canvas, center, text, box, blue } = require('./overlay')
+const { canvas, center, text, box, pinBadge, blue } = require('./overlay')
 const { watch, unwatch, presses } = require('./input')
 const { matches } = require('./keybindings')
 const config = require('./config')
@@ -125,6 +125,7 @@ function start(desktop, focused, select) {
       elements.push(text(item.appName || 'Window', x + 35, y + previewH + 3, width - 42, 17, 11, undefined, 'left'),
         text(item.window.title || 'Untitled', x + 35, y + previewH + 19, width - 42, 16, 10, { white: 0.65 }, 'left'))
       if (all) elements.push(text(`Workspace ${item.workspace?.name || '-'}`, x + 7, y + previewH + 35, width - 14, 16, 10, blue, 'left'))
+      if (item.pinned) elements.push(...pinBadge(x + width - 27, y + 5))
       elements.push(box(x + 5, y + 5, 22, 18, { white: 0, alpha: 0.6 }, 5),
         text(n + 1, x + 5, y + 6, 22, 16, 11),
         // Outline last so the preview never covers the selection highlight.

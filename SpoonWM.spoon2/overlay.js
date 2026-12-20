@@ -8,6 +8,13 @@ function box(x, y, w, h, fillColor = { white: 0.1, alpha: 0.96 }, radius = 10) {
   return { type: 'rectangle', action: 'fill', fillColor, roundedRectRadii: radius, frame: { x, y, w, h } }
 }
 
+function pinBadge(x, y) {
+  const line = points => ({ type: 'segments', action: 'stroke', strokeColor: '#a8cbff', strokeWidth: 1.4,
+    coordinates: points.map(([dx, dy]) => ({ x: x + dx, y: y + dy })) })
+  return [box(x, y, 22, 20, '#394c69', 6), line([[7, 4], [15, 4]]),
+    line([[8, 4], [8, 9], [6, 12], [16, 12], [14, 9], [14, 4]]), line([[11, 12], [11, 17]])]
+}
+
 function text(value, x, y, w, h, size = 14, color = '#f4f4f4', align = 'center') {
   return { type: 'text', text: String(value), textSize: size, textColor: color, textAlignment: align,
     textLineBreak: 'truncateTail', frame: { x, y, w, h } }
@@ -73,4 +80,4 @@ function jsonPanel(title, json, footer, area) {
   return canvas(center(area, w, h)).appendElements(elements).show()
 }
 
-module.exports = { canvas, text, box, center, panel, notice, pretty, jsonPanel, blue }
+module.exports = { canvas, text, box, pinBadge, center, panel, notice, pretty, jsonPanel, blue }
