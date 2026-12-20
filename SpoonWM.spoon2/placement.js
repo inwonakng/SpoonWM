@@ -26,6 +26,25 @@ function floatFrame(item, { area, popupFrames }) {
   return target
 }
 
+function adjustFloat(win, area, dx, dy, moving, shift) {
+  const frame = win.frame
+  if (!frame) return
+  const { x, y, w, h } = frame
+  const step = Math.max(1, Math.round((dx ? area.w : area.h) * config.layout.resizeStep / (moving && shift ? 5 : 1)))
+  if (moving) {
+    return { x: clamp(x + dx * step, area.x, area.w, w), y: clamp(y + dy * step, area.y, area.h, h), w, h }
+  }
+  const delta = shift ? -step : step
+  const maxW = dx < 0 ? x + w - area.x : area.x + area.w - x
+  const maxH = dy < 0 ? y + h - area.y : area.y + area.h - y
+  const width = dx ? Math.max(1, Math.min(w + delta, maxW)) : w
+  const height = dy ? Math.max(1, Math.min(h + delta, maxH)) : h
+  // Anchor the opposite edge using the size the app actually accepts.
+  win.size = new HSSize(width, height)
+  const size = win.size
+  if (size) return { x: dx < 0 ? x + w - size.w : x, y: dy < 0 ? y + h - size.h : y, w: size.w, h: size.h }
+}
+
 function matches(item, target, f) {
   if (!f) return false
   if (!target.w) return f.x === target.x
@@ -212,4 +231,4 @@ function release(item) {
   if (screen) item.window.moveAndResize(rect(item.original).fit(screen.frame), 0)
 }
 
-module.exports = { apply, moved, invalidate, release, verify }
+module.exports = { apply, moved, invalidate, release, verify, adjustFloat }

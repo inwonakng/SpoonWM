@@ -12,7 +12,7 @@ const defaults = {
 }
 const menuDefaults = {
   reload: 'R', displays: 'd', help: '?', toggleMode: '3', allWindows: 'tab',
-  windows: 'w', resize: 'r', float: 'f', zoom: 'z', balance: 'b',
+  windows: 'w', resize: 'r', move: 'm', float: 'f', zoom: 'z', balance: 'b',
   stack: 's', extract: 'e', scrolling: '1', bsp: '2',
 }
 const modifiers = ['ctrl', 'alt', 'cmd', 'shift']

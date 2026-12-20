@@ -41,11 +41,11 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
     if (tiling) hs.userdefaults.set(key, JSON.stringify(desktop.capture(windows)))
   }
   // Frame preferences outlive the Rex session and follow the physical display.
-  function savePopupFrame(item) {
+  function savePopupFrame(item, frame = item.placement.target) {
     const screen = item.window.screen
     if (!screen) return
     const frames = popupFrames[screen.uuid] ||= {}
-    frames[item.summoned] = { frame: item.placement.target, area: screen.frame.toJSON() }
+    frames[item.summoned] = { frame, area: screen.frame.toJSON() }
     hs.userdefaults.set(framesKey, JSON.stringify(popupFrames))
   }
   // Carry popup ownership across a reload without modifying the saved tiled layout.
@@ -463,7 +463,8 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
     screens()
     try { picker = require('./picker').start(desktop, focused, select) }
     catch (error) { console.error(String(error)); notice('Window picker unavailable') }
-    controls = require('./controls').start(desktop, { select, render, inspect, reload, toggleMode, summon, shortcuts: rex?.shortcuts, picker, log })
+    controls = require('./controls').start(desktop, { select, render, inspect, reload, toggleMode, summon,
+      savePopupFrame, shortcuts: rex?.shortcuts, picker, log })
   } catch (error) { stop(); throw error }
   return { inspect, status, logs: () => history.slice(), reconcile: screens, debug: enabled => debugging = !!enabled, summon, stop,
     parkPopup: (win, valid) => enqueue(() => {
