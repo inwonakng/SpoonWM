@@ -3,23 +3,19 @@ const { watch, unwatch } = require('./input')
 const labels = 'asfowertyipzxcvbnm'
 const directions = { h: [-1, 0], l: [1, 0], j: [0, 1], k: [0, -1] }
 const now = () => hs.timer.absoluteTime() / 1e9
-// A tap of h/j/k/l moves exactly tapStep px; holding past holdAfter s starts continuous scrolling.
+// A tap sends three wheel lines; holding past holdAfter s starts continuous scrolling.
 const tapStep = 30, tapTime = 0.1, holdAfter = 0.15
 const same = (a, b) => a.x === b.x && a.y === b.y && a.w === b.w && a.h === b.h
 let releaseTap
 
 async function scan(s) {
   const areas = [], web = []
-  await s.walk((element, role, visible, clip, bounds) => {
+  await s.walk((_, role, visible, clip, bounds) => {
     const f = visible.frame
     if (!bounds || f.w < 4 || f.h < 4) return
-    const item = { ...visible, element, bounds, size: f.w * f.h }
+    const item = { ...visible, bounds, size: f.w * f.h }
     if (role === 'AXWebArea') web.push(item)
-    if (role !== 'AXScrollArea') return
-    const outer = areas.find(a => same(a.frame, f) && same(a.bounds, bounds))
-    if (outer) {
-      if (element.attributeValue('AXVerticalScrollBar') && !outer.element.attributeValue('AXVerticalScrollBar')) outer.element = element
-    } else areas.push(item)
+    if (role === 'AXScrollArea' && !areas.some(a => same(a.frame, f) && same(a.bounds, bounds))) areas.push(item)
   })
   for (const item of web) {
     if (!areas.some(a => {
@@ -74,21 +70,30 @@ async function setup(s) {
     steps = []
     vx = vy = rx = ry = 0
   }
-  s.onClose = halt
+  const win = s.win.frame
+  const args = [require.resolve('./scroll.swift'), String(s.win.pid), String(s.win.id)]
+  const helper = hs.task.create('/usr/bin/swift', args, (code, reason, error) => {
+    s.guard(() => { throw new Error(`Scroll helper exited: ${error || reason} (${code})`) })
+  }, null, (stream, data) => {
+    if (stream === 'stderr') console.error(data)
+  })
+  s.onClose = () => {
+    halt()
+    if (helper.isRunning) helper.terminateProcessGroup()
+  }
+  helper.start()
+  let target
   function select(index) {
     halt()
     selected = index
     const f = areas[index].frame
-    if (!nav.contains(f, hs.mouse.absolutePosition())) hs.mouse.setAbsolutePosition(f.x + f.w / 2, f.y + f.h / 2)
+    const x = f.x + f.w / 2, y = f.y + f.h / 2
+    target = `${x} ${y} ${x - win.x} ${y - win.y}`
     s.draw(areas, index)
   }
   function emit(x, y) {
     if (!x && !y) return
-    const p = hs.mouse.absolutePosition()
-    if (!nav.contains(areas[selected].frame, p)) return
-    // Positive wheel deltas scroll left and up.
-    const event = tap.makeScrollWheelEvent(-x, -y, p.x, p.y)
-    if (event) { event.flags = []; event.post() }
+    helper.sendInput(`${target} ${x} ${y}\n`)
   }
   function tick() {
     const time = now(), dt = time - lastTime
@@ -117,7 +122,7 @@ async function setup(s) {
       step.done = t === 1
     }
     steps = steps.filter(step => !step.done)
-    // Hammerspoon 2 takes lines, not pixels. Keep sub-line remainders between ticks.
+    // Keep sub-line remainders between ticks.
     const line = 10, x = Math.round(rx / line), y = Math.round(ry / line)
     rx -= x * line
     ry -= y * line
@@ -126,9 +131,8 @@ async function setup(s) {
   }
   function jump(bottom) {
     halt()
-    const bar = areas[selected].element.attributeValue('AXVerticalScrollBar')
-    const edge = bar?.attributeValue(bottom ? 'AXMaxValue' : 'AXMinValue') ?? (bottom ? 1 : 0)
-    if (!bar?.setAttributeValue('AXValue', edge)) emit(0, bottom ? 100000 : -100000)
+    // AppKit interprets line deltas as signed 16-bit values.
+    emit(0, bottom ? 30000 : -30000)
   }
   function hold(key, repeated) {
     lastG = undefined
