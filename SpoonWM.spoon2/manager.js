@@ -60,7 +60,7 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
   }
   const checkpoint = debounce(0.1, save), refresh = debounce(0.02, () => reconcile())
   const indicator = tiling ? require('./indicator').create() : null
-  let activation, resolving, debugging = false, controls, picker
+  let activation, resolving, focusChanged = false, debugging = false, controls, picker
 
   const history = []
   function log(event, item, detail) {
@@ -118,6 +118,7 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
     const target = current().latest()
     if (debugging) console.log(`${desktop.active.name}:${current().name} focus=${target?.id} columns=${current().columns.length}`)
     indicator.update(desktop.displays)
+    if (!selecting) placement.raisePins(desktop, raised)
     if (activation) for (const item of raised) activation.raised.add(item)
     else if (!selecting && raised.size && target) expectFocus(target, raised)
     return raised
@@ -137,12 +138,14 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
       return
     }
     const actual = focused()
+    if (tiling && actual === item) placement.raisePins(desktop, raised)
     if (actual === item && !raised?.size) return
     if (tiling) expectFocus(item, raised)
     if (actual !== item) {
       item.window.becomeMain()
       if (actual?.pid !== item.pid) item.window.application?.setFrontmost(false)
       if (!raised?.has(item)) item.window.raise()
+      if (tiling) placement.raisePins(desktop, raised)
     }
   }
 
@@ -250,6 +253,9 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
       return
     }
     const item = focused()
+    // A delayed activation can raise the selected window again without changing recency.
+    if (focusChanged && item && item === before && !activation?.corrected && current().recent.some(i => i.pinned)) changed = true
+    focusChanged = false
     if (activation && (current().latest() !== activation.target || !activation.input.isEnabled() ||
         item && item.pid !== activation.target.pid && !activation.raised.has(item))) cancelActivation()
     if (before && (!windows.has(before.id) || (!wakeTimers.length && before.inactive === 'missing')) && current().latest()) {
@@ -392,7 +398,7 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
     const item = windows.get(w.id)
     return { id: w.id, app: w.application.name, bundle: w.application.bundleID, title: w.title,
       rules: tiling ? matchRules(w) : undefined, managed: managed.has(w.id),
-      workspace: item?.workspace?.name, floating: item?.floating, frame: w.frame }
+      workspace: item?.workspace?.name, floating: item?.floating, pinned: !!item?.pinned, frame: w.frame }
   }
 
   function status() {
@@ -402,6 +408,7 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
       if (!recent.length && !desktop.displayFor(s)) continue
       workspaces[s.name] = { mode: s.mode, bsp: s.bsp?.capture(), tile: s.latest(false)?.id,
         recent: recent.map(i => i.id), floats: recent.filter(i => i.floating).map(i => i.id),
+        pinned: recent.filter(i => i.pinned).map(i => i.id),
         columns: s.columns.map(c => ({ width: c.width, rows: c.filter(i => i.window).map(i => i.id) }))
           .filter(c => c.rows.length) }
     }
@@ -430,6 +437,7 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
         return
       }
     }
+    if (tiling && event === 'windowFocused') focusChanged = true
     if (win && event === 'windowTitleChanged') registry.title(win)
     else registry.request(win?.pid)
   }

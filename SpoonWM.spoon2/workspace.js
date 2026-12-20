@@ -58,6 +58,7 @@ class Workspace {
     item.workspace?.remove(item)
     item.workspace = this
     if (!item.floating) {
+      item.pinned = false
       const anchor = this.latest(false)
       this.insertColumn(this.columns.indexOf(anchor?.column) + 1, item, width)
       this.bsp?.add(item, anchor)
@@ -78,6 +79,7 @@ class Workspace {
     }
     item.workspace = this
     item.floating = record.floating
+    item.pinned = record.pinned
     item.floatFrame = record.floatFrame
     item.floatArea = record.floatArea
     if (!item.floating) {

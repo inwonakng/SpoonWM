@@ -205,6 +205,24 @@ function apply(desktop, windows, reflow) {
   return raised
 }
 
+// AX raises are temporary. Check the actual order after layout and focus changes,
+// and raise only visible pins, oldest first, without activating their apps.
+function raisePins(desktop, raised) {
+  let order
+  for (const { space } of desktop.displays) {
+    const pins = space.recent.filter(i => i.pinned && i.placement?.area)
+    if (!pins.length) continue
+    order ||= new Map(hs.window.orderedWindows().map((w, i) => [w.id, i]))
+    const covered = space.recent.some(i => !i.pinned && i.placement?.area &&
+      pins.some(pin => order.get(i.id) < order.get(pin.id)))
+    if (!covered) continue
+    for (const pin of pins.reverse()) {
+      pin.window.raise()
+      raised.add(pin)
+    }
+  }
+}
+
 function release(item) {
   invalidate(item)
   if (!item.placed || item.window.isFullscreen) return
@@ -212,4 +230,4 @@ function release(item) {
   if (screen) item.window.moveAndResize(rect(item.original).fit(screen.frame), 0)
 }
 
-module.exports = { apply, moved, invalidate, release, verify }
+module.exports = { apply, raisePins, moved, invalidate, release, verify }
