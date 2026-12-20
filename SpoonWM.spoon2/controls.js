@@ -154,7 +154,7 @@ function start(desktop, { select, render, inspect, reload, toggleMode, summon, s
       if (!bindings.leader || !matches(bindings.leader, event) || picker?.active()) return false
       hide()
       leader = true
-      delay = hs.timer.doAfter(0.15, () => { delay = undefined; refresh() })
+      delay = hs.timer.doAfter(0.3, () => { delay = undefined; refresh() })
     } else {
       if (matches(bindings.leader, event) || flags.some(f => ['cmd', 'alt', 'ctrl'].includes(f))) { hide(); return false }
       if (keyCode === hs.keycodes.map.escape) { hide(); held.add(keyCode); return true }
