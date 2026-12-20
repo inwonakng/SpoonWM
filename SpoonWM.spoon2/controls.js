@@ -12,6 +12,8 @@ function start(desktop, { select, render, inspect, reload, toggleMode, summon, s
   const { workspaces, layout, keybindings: bindings } = config
   const { directions, menu: m, workspaceMods, sendWorkspaceMods } = bindings
   const prefix = bindings.leader && label(bindings.leader)
+  const centers = Object.entries({ c: 'center', x: 'horizontal', y: 'vertical' })
+    .filter(([key]) => !directions.some(d => d.key === key))
   const keys = [], adjustment = hs.hotkey.createModal()
   const current = () => desktop.active.space
   let panels = [], editing, modal, leader, delay
@@ -73,7 +75,10 @@ function start(desktop, { select, render, inspect, reload, toggleMode, summon, s
         title = `Resize ${space.name} · ${space.mode} · ${Math.round(width * 100)}% wide`
         if (!bsp) hint = directions[0].key + ' narrower · ' + directions[3].key + ' wider'
       }
-      panels.push(panel([title, hint, 'Return or Q to accept · Esc to cancel'], area, 380, true))
+      const lines = [title, hint]
+      if (editing.moving && centers.length) lines.push(centers.map(([key, label]) => key + ' ' + label).join(' · '))
+      lines.push('Return or Q to accept · Esc to cancel')
+      panels.push(panel(lines, area, 380, true))
     } else if (leader && !delay) {
       clear()
       const { title, groups, footer } = commands()
@@ -167,7 +172,16 @@ function start(desktop, { select, render, inspect, reload, toggleMode, summon, s
     if (type !== 'keyDown') { if (leader) hide(); return false }
     const { keyCode, flags } = event
     if (held.has(keyCode)) return true
-    if (!leader) {
+    if (editing?.moving && !flags.length && centers.some(([key]) => hs.keycodes.map[key] === keyCode)) {
+      const { item } = editing, { area } = desktop.active
+      const frame = item.window.frame?.toJSON()
+      if (frame) {
+        if (keyCode !== hs.keycodes.map.y) frame.x = area.x + Math.floor((area.w - frame.w) / 2)
+        if (keyCode !== hs.keycodes.map.x) frame.y = area.y + Math.floor((area.h - frame.h) / 2)
+        setFrame(item, frame)
+        render()
+      } else hide()
+    } else if (!leader) {
       if (!bindings.leader || !matches(bindings.leader, event) || picker?.active()) return false
       hide()
       leader = true
