@@ -7,6 +7,7 @@
   const check = (ok, message) => { if (!ok) throw new Error(message) }
   const windows = () => hs.application.fromPID(pid)?.allWindows.filter(w => w.isStandard) || []
   let original, originalMode, main, spare, area, screen, wallpaper, menu, picking = false
+  let navigation
   const frames = []
   function state() {
     check(hs.fs.attributes(dir), 'Recording cancelled')
@@ -48,11 +49,16 @@
       frame: videoFrame({ x, y, w, h }) }
   }
   async function pickerImage() {
-    const matches = (await captureLayers()).filter(w => w.layer === hs.canvas.windowLevels.overlay &&
+    const matches = (await captureLayers()).layers.filter(w => w.layer === hs.canvas.windowLevels.overlay &&
       Math.abs(w.X + w.Width / 2 - area.x - area.w / 2) <= 1 &&
       Math.abs(w.Y + w.Height / 2 - area.y - area.h / 2) <= 1 && w.Height === 200)
     check(matches.length === 1, 'Cannot identify the workspace picker')
     return snapshot(matches[0])
+  }
+
+  function navigationLayers(layers) {
+    return layers.filter(w => w.layer === hs.canvas.windowLevels.overlay && w.X === screen.x &&
+      w.Y === screen.y && w.Width === screen.w && w.Height === screen.h)
   }
 
   const box = (x, y, w, h, fillColor, roundedRectRadii = 0) => ({ type: 'rectangle', action: 'fill',
@@ -82,18 +88,60 @@
     }
     if (picking) layers.push(box(0, 0, 1280, 720, { white: 0, alpha: 0.5 }), await pickerImage())
     layers.push({ type: 'resetClip' })
+    // The search prompt and menu bar hints extend beyond the tiling area.
+    let metadata
+    if (navigation) {
+      metadata = await captureLayers()
+      const overlays = navigationLayers(metadata.layers)
+      check(overlays.length === 1, `Cannot identify the ${navigation} overlay`)
+      layers.push(await snapshot(overlays[0]))
+    }
     const shortcut = keys.replaceAll('alt', 'Opt').replaceAll('shift', 'Shift').replaceAll('ctrl', 'Ctrl')
+      .replaceAll('cmd', 'Cmd').replaceAll('space', 'Space')
       .replaceAll('return', 'Enter').replaceAll(' ', '   ')
-    layers.push(box(112, 640, 1056, 62, { red: 0.07, green: 0.11, blue: 0.17, alpha: 0.9 }, 14),
+    const banner = [box(112, 640, 1056, 62, { red: 0.07, green: 0.11, blue: 0.17, alpha: 0.9 }, 14),
       label('SpoonWM', 136, 120, '#7de6cc'), box(258, 652, 44, 38, '#314257', 8),
       label(status.active, 258, 44, '#f5f8ff', 'center'), label(caption, 324, 590, '#f5f8ff'),
-      label(shortcut, 914, 230, '#b6cef9', 'right'))
+      label(shortcut, 914, 230, '#b6cef9', 'right')]
+    if (navigation === 'search') for (const item of banner) item.frame.y -= 90
+    layers.push(...banner)
     const canvas = hs.canvas.create({ x: 0, y: 0, w: 1280, h: 720 })
     const file = `frame${frames.length}.png`
     try {
       check(canvas.appendElements(layers).imageFromCanvas()?.saveToFile(path(file)), `Cannot save ${file}`)
     } finally { canvas.destroy() }
     frames.push(`file ${file}\nduration ${seconds}\n`)
+    return metadata
+  }
+
+  async function navigateNotes() {
+    const before = await captureLayers(), pointer = hs.mouse.absolutePosition()
+    check(!navigationLayers(before.layers).length && !before.pinned, 'Unexpected overlay or pinned log')
+    try {
+      navigation = 'hint'
+      await shot(2.6, 'Type a yellow hint to click a control', 'ctrl+cmd+space')
+      await press('escape')
+      navigation = 'search'
+      await shot(2, 'Or search for a control by name', 'ctrl+cmd+/')
+      await shot(1.8, 'Find the Pin log checkbox', 'p i n')
+      navigation = undefined
+      await shot(1.8, 'Click the highlighted match', 'return')
+      const clicked = await captureLayers()
+      check(clicked.pinned && !navigationLayers(clicked.layers).length, 'Search did not click Pin log')
+      navigation = 'scroll'
+      const start = await shot(2.4, 'Scroll inside the blue outline with h j k l', 'ctrl+alt+space')
+      const down = await shot(1.6, 'Scroll down through the notes', 'j j j')
+      check(down.offset > start.offset, 'The notes did not scroll down')
+      const up = await shot(1.6, 'Scroll back up', 'k k')
+      check(up.offset < down.offset, 'The notes did not scroll up')
+      await shot(1.4, 'Jump to the top', 'g g')
+      navigation = undefined
+      await shot(1.6, 'Exit scroll mode', 'q')
+      const end = await captureLayers()
+      check(!navigationLayers(end.layers).length && end.offset === 0, 'Could not exit at the top of the log')
+    } finally {
+      hs.mouse.setAbsolutePosition(pointer.x, pointer.y)
+    }
   }
 
   async function record() {
@@ -105,7 +153,7 @@
     area = initial.displays[0].area
     screen = hs.screen.main().fullFrame.toJSON()
     const levels = hs.canvas.windowLevels
-    const layers = (await captureLayers()).filter(w => w.X === screen.x && w.Y === screen.y && w.Width === screen.w)
+    const layers = (await captureLayers()).layers.filter(w => w.X === screen.x && w.Y === screen.y && w.Width === screen.w)
     const background = layers.find(w => w.layer === levels.desktop - 1 && w.Height === screen.h)
     menu = layers.find(w => w.layer === levels.mainMenu && w.Height === area.y - screen.y)
     check(background && menu, 'Cannot isolate the wallpaper and menu bar. Make sure the menu bar is visible.')
@@ -125,6 +173,7 @@
     await open(2)
     await shot(1.5, 'New windows open beside the focused window')
     const notes = wm.status().focused
+    await navigateNotes()
     await shot(1.8, 'Focus the column on the left', 'alt+h', s => s.tile !== notes)
     await shot(1.6, 'Move back to the notes', 'alt+l', s => s.tile === notes)
     for (let i = 0; i < 6; i++) await shot(i === 5 ? 1.5 : 0.2, 'Narrow the column', 'alt+shift+-')
@@ -153,7 +202,7 @@
   try {
     if (main && [main, spare].includes(wm.status().active)) {
       if (hs.window.focusedWindow()?.pid === pid) {
-        if (picking) await press('escape')
+        if (picking || navigation) await press('escape')
         if (originalMode && wm.status().active === main && state().mode !== originalMode) {
           await press(originalMode === 'scrolling' ? 'ctrl+w 1' : 'ctrl+w 2')
         }

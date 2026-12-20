@@ -6,6 +6,29 @@ let folder = CommandLine.arguments[1]
 let app = NSApplication.shared
 var windows: [NSWindow] = []
 
+let pin = NSButton(checkboxWithTitle: "Pin log", target: nil, action: nil)
+let logView = NSScrollView()
+
+class LogRows: NSView {
+    override var isFlipped: Bool { true }
+    override func draw(_ dirtyRect: NSRect) {
+        let notes = ["Arrive before low tide.", "Calibrate the depth gauge.", "Mark the waterline on piling 4.",
+                     "Collect samples at 10:00.", "Repeat at the south steps.", "Upload readings to Station 04.",
+                     "Photograph the east marker.", "Record the wind direction.", "Inspect the mooring line.",
+                     "Check the buoy battery.", "Measure surface temperature.", "Log the return tide."]
+        let pad = min(48, bounds.width * 0.06), width = bounds.width - 2 * pad
+        for i in 0..<Int(bounds.height / 60) {
+            let y = CGFloat(i) * 60
+            NSColor.brown.withAlphaComponent(0.22).setFill()
+            NSRect(x: pad, y: y + 40, width: width, height: 1).fill()
+            String(format: "%02d", i + 1).draw(at: NSPoint(x: pad, y: y + 2), withAttributes: [
+                .font: NSFont.monospacedSystemFont(ofSize: 17, weight: .regular), .foregroundColor: NSColor.brown])
+            notes[i % notes.count].draw(at: NSPoint(x: pad + 44, y: y), withAttributes: [
+                .font: NSFont.systemFont(ofSize: min(23, (width - 44) / 16)), .foregroundColor: NSColor.black])
+        }
+    }
+}
+
 class Page: NSView {
     override var isFlipped: Bool { true }
 
@@ -82,15 +105,14 @@ class Page: NSView {
         default:
             label("SURVEY LOG    /    08 JUN", pad, 68, 15, .brown, mono: true)
             label("North pier", pad, 103, 44, ink, bold: true)
-            let notes = ["Arrive before low tide.", "Calibrate the depth gauge.", "Mark the waterline on piling 4.",
-                         "Collect samples at 10:00.", "Repeat at the south steps.", "Upload readings to Station 04."]
-            for (i, note) in notes.enumerated() {
-                let y = 195 + CGFloat(i) * 60
-                NSColor.brown.withAlphaComponent(0.22).setFill()
-                NSRect(x: pad, y: y + 40, width: w - 2 * pad, height: 1).fill()
-                label("0\(i + 1)", pad, y + 2, 17, .brown, mono: true)
-                label(note, pad + 44, y, min(23, (w - 2 * pad - 44) / 16), ink)
-            }
+        }
+    }
+
+    override func layout() {
+        super.layout()
+        if logView.superview === self {
+            pin.setFrameOrigin(NSPoint(x: bounds.width - pin.frame.width - 32, y: 67))
+            logView.frame = NSRect(x: 0, y: 185, width: bounds.width, height: max(0, bounds.height - 185))
         }
     }
 }
@@ -102,7 +124,22 @@ func openPage() {
     window.title = titles[windows.count]
     window.titleVisibility = .hidden
     window.titlebarAppearsTransparent = true
-    window.contentView = Page(frame: window.contentView!.bounds)
+    let page = Page(frame: window.contentView!.bounds)
+    window.contentView = page
+    if windows.count == 2 {
+        page.appearance = NSAppearance(named: .aqua)
+        pin.controlSize = .large
+        pin.sizeToFit()
+        page.addSubview(pin)
+        logView.drawsBackground = false
+        logView.hasVerticalScroller = true
+        logView.frame = page.bounds
+        let rows = LogRows(frame: NSRect(x: 0, y: 0, width: logView.contentSize.width, height: 3600))
+        rows.autoresizingMask = [.width]
+        logView.documentView = rows
+        page.addSubview(logView)
+        page.needsLayout = true
+    }
     window.isReleasedWhenClosed = false
     windows.append(window)
     app.activate()
@@ -135,7 +172,9 @@ Timer.scheduledTimer(withTimeInterval: 0.05, repeats: true) { _ in
     if FileManager.default.fileExists(atPath: request) {
         do {
             try FileManager.default.removeItem(atPath: request)
-            try JSONSerialization.data(withJSONObject: captureLayers()).write(to: URL(fileURLWithPath: request + ".json"), options: .atomic)
+            let data: [String: Any] = ["layers": captureLayers(), "pinned": pin.state == .on,
+                                       "offset": logView.contentView.bounds.minY]
+            try JSONSerialization.data(withJSONObject: data).write(to: URL(fileURLWithPath: request + ".json"), options: .atomic)
         } catch { fatalError(error.localizedDescription) }
     }
 }

@@ -14,6 +14,7 @@ To test a checkout, replace `source` in the [README setup](README.md#install) wi
 - `desktop.js` assigns virtual workspaces to displays. `workspace.js` owns focus history and scrolling columns. `bsp.js` owns the split tree. Keep both layouts consistent when adding or removing a tile.
 - `placement.js` writes and verifies window frames. It parks off-screen windows with one pixel visible rather than minimizing them. In normal mode, `normal.js` limits placement to summoned popups.
 - `keybindings.js` validates shortcuts. `controls.js` dispatches commands through hotkeys and the event taps in `input.js`. The command menu and picker use `hud.js`, `picker.js` and shared canvas helpers in `overlay.js`. `indicator.js` draws the menu bar icon.
+- `nav.js` manages keyboard navigation sessions and Accessibility scans. `hints.js` handles click hints and search, with extra Safari targets from `safari.js`. `scroll.js` handles scrolling within the focused window.
 
 ## Debugging and verification
 
@@ -25,4 +26,4 @@ There is no automated test runner. Use `node --check` on changed JavaScript file
 
 Run [`./demo/record.sh`](demo/record.sh) from the repository root with `swiftc`, FFmpeg and `hs2` on the path. Hammerspoon 2 needs `hs.ipc.start()` in `init.js` and Screen Recording access. Use one display with a visible menu bar, default shortcuts and two unused numbered workspaces.
 
-The recorder sends real keystrokes to the running Spoon and replaces the ignored `demo.mp4`. Leave the keyboard and mouse idle until export. Review the video before publishing it, especially the wallpaper and menu bar.
+The recorder sends real keystrokes, clicks a sample control, scrolls the field notes and replaces the ignored `demo.mp4`. Leave the keyboard and mouse idle until export. Review the video before publishing it, especially the wallpaper and menu bar.
