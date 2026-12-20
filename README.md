@@ -2,7 +2,7 @@
 
 SpoonWM is a tiling window manager for macOS built on Hammerspoon 2. Use scrolling columns to keep the focused window centered, or switch to binary space partitioning (BSP) to fit all the tiles on screen. Each virtual workspace has its own layout. You can also [click and scroll with the keyboard](#keyboard-navigation) while tiling is on or off.
 
-https://github.com/user-attachments/assets/c2b6733b-5353-4f77-9754-45ff432ac070
+https://github.com/user-attachments/assets/9f93f9d4-29b0-4300-89fd-9cc73a6e047e
 
 ## Install
 
