@@ -95,6 +95,12 @@ class Bsp {
     if (node) node.parent = parent
   }
 
+  rekey(from, to) {
+    const slot = this.pending.get(from)
+    this.pending.delete(from)
+    if (slot) this.pending.set(to, slot)
+  }
+
   add(item, anchor, restoring) {
     const slot = this.pending.get(item.id)
     this.pending.delete(item.id)

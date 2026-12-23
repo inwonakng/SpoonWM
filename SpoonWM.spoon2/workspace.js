@@ -53,8 +53,7 @@ class Workspace {
     item.workspace = undefined
   }
 
-  add(item, foreground = false) {
-    const width = item.column?.width
+  add(item, foreground = false, width = item.column?.width) {
     item.workspace?.remove(item)
     item.workspace = this
     if (!item.floating) {

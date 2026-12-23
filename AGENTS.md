@@ -11,6 +11,7 @@ To test a checkout, replace `source` in the [README setup](README.md#install) wi
 - `init.js` exposes the Spoon API. `config.js` applies defaults before `manager.js` starts watchers and controls. Pair each registration with cleanup in `stop()`.
 - `registry.js` reconciles window filter events with Accessibility (AX) scans. A missing AX handle can be temporary. Preserve the layout slot during recovery.
 - `manager.js` applies window rules, selects the focused item and saves state in `hs.userdefaults`. Preserve compatibility with `spoonwm.layout`, `spoonwm.mode` and `spoonwm.popups`. Don't clear the user's defaults to test a change.
+- `recall.js` matches windows to saved records after a reboot or app relaunch, when their IDs change. It compares title hashes, then falls back to an app's only window. Don't save readable titles.
 - `desktop.js` assigns virtual workspaces to displays. `workspace.js` owns focus history and scrolling columns. `bsp.js` owns the split tree. Keep both layouts consistent when adding or removing a tile.
 - `placement.js` writes and verifies window frames. It parks off-screen windows with one pixel visible rather than minimizing them. In normal mode, `normal.js` limits placement to summoned popups.
 - `keybindings.js` validates shortcuts. `controls.js` dispatches commands through hotkeys and the event taps in `input.js`. The command menu and picker use `hud.js`, `picker.js` and shared canvas helpers in `overlay.js`. `indicator.js` draws the menu bar icon.

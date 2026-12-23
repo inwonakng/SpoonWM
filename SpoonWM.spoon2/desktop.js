@@ -109,8 +109,8 @@ class Desktop {
       if (space.bsp) saved.workspaces[space.name] = { mode: space.mode, tree: space.bsp.capture() }
     }
     for (const item of windows.values()) {
-      const { id, pid, bundle, workspace, column, floating, summoned, popupSize, floatFrame, floatArea, rule } = item
-      saved.windows[id] = { id, pid, bundle, workspace: workspace?.name, rank: workspace?.recent.indexOf(item),
+      const { id, pid, bundle, title, workspace, column, floating, summoned, popupSize, floatFrame, floatArea, rule } = item
+      saved.windows[id] = { id, pid, bundle, title, workspace: workspace?.name, rank: workspace?.recent.indexOf(item),
         column: workspace?.columns.indexOf(column), row: column?.indexOf(item), width: column?.width,
         floating, summoned, popupSize, floatFrame, floatArea, ruleWorkspace: rule.workspace, ruleFloating: rule.floating }
     }

@@ -4,6 +4,8 @@ const placement = require('./placement')
 const config = require('./config')
 const { watch, unwatch, presses, debounce } = require('./input')
 const { notice } = require('./overlay')
+const { create: createRecall, createHistory, digest } = require('./recall')
+const shutdownSeconds = 120, quittingMs = 10000
 
 function matchRules(win) {
   const app = win.application, result = { floating: false, matches: [] }
@@ -34,11 +36,31 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
   const framesKey = 'spoonwm.popupFrames'
   const popupFrames = JSON.parse(hs.userdefaults.get(framesKey) || '{}')
   const windows = new Map(), missing = new Map()
+  const layouts = createHistory()
+  let shutdown
+  const recall = tiling ? createRecall(saved, windows, { checkpoint: () => checkpoint(), found: (item, entry) => {
+    const focus = focused() === item
+    recalled(item, entry)
+    if (focus) select(item)
+    else render()
+  } }) : null
   const desktop = tiling ? new Desktop(saved) : new NormalDesktop(windows)
   const managed = tiling ? windows : desktop.popups
   const current = () => desktop.active.space
   function save() {
-    if (tiling) hs.userdefaults.set(key, JSON.stringify(desktop.capture(windows)))
+    if (!tiling || shutdown) return
+    const json = JSON.stringify({ ...desktop.capture(windows), closed: recall.closed() })
+    layouts.add(json)
+    hs.userdefaults.set(key, json)
+  }
+  // Apps quit one by one from here on. Keep their windows in the saved layout,
+  // and resume saving if the shutdown was cancelled.
+  function powerOff() {
+    if (!tiling || shutdown) return
+    save()
+    hs.userdefaults.set(key, JSON.stringify({ ...JSON.parse(layouts.complete()), ended: true }))
+    log('power off')
+    shutdown = hs.timer.doAfter(shutdownSeconds, () => { shutdown = undefined; save() })
   }
   // Frame preferences outlive the Rex session and follow the physical display.
   function savePopupFrame(item, frame = item.placement.target) {
@@ -58,7 +80,7 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
     }
     hs.userdefaults.set(popupKey, JSON.stringify(records))
   }
-  const checkpoint = debounce(0.1, save), refresh = debounce(0.02, () => reconcile())
+  const checkpoint = debounce(0.1, save), titleCheckpoint = debounce(2, save), refresh = debounce(0.02, () => reconcile())
   const indicator = tiling ? require('./indicator').create() : null
   let activation, resolving, debugging = false, controls, picker
 
@@ -123,6 +145,13 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
     return raised
   }
 
+  // Shortcuts act on the latest window. Leave it where the user put it.
+  function arrange() {
+    const item = tiling && current().latest()
+    if (item) item.recall = undefined
+    return render()
+  }
+
   function select(item) {
     if (item && (item.inactive || (tiling && !item.workspace) || windows.get(item.id) !== item)) return
     cancelActivation()
@@ -146,6 +175,24 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
     }
   }
 
+  function recalled(item, { key, record }) {
+    const space = desktop.spaces[record.workspace], from = item.workspace?.name
+    item.recall = undefined
+    if (key) {
+      item.workspace?.remove(item)
+      delete saved.windows[key]
+      saved.windows[item.id] = record
+      space.bsp?.rekey(key, item.id)
+      space.restore(item, saved.windows)
+    } else {
+      item.floating = record.floating
+      item.floatFrame = record.floatFrame
+      item.floatArea = record.floatArea
+      space.add(item, false, record.width)
+    }
+    log('recall', item, from && 'from=' + from)
+  }
+
   function track(win, summoned = false) {
     const app = win.application, id = win.id, original = win.frame?.toJSON()
     if (!original || !app || !id || !win.isStandard || app.pid === hs.appinfo.pid) return
@@ -167,7 +214,7 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
     }
     const rule = tiling ? matchRules(win) : {}, screen = win.screen
     const item = { id, pid: app.pid, bundle: app.bundleID, appName: app.name, original, originalScreen: screen?.uuid,
-      window: win, rule, floating: summoned || rule.floating }
+      title: tiling ? digest(win.title) : undefined, window: win, rule, floating: summoned || rule.floating }
     windows.set(id, item)
     if (summoned) return item
     const record = saved.windows?.[id]
@@ -190,18 +237,35 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
         return item
       }
     }
+    const entry = !item.summoned && recall.match(item)
+    if (entry) {
+      recalled(item, entry)
+      return item
+    }
     if (item.floating && screen) {
       item.floatFrame = original
       item.floatArea = screen.frame.toJSON()
     }
     const space = desktop.spaces[rule.workspace] || desktop.displays.find(d => d.id === screen?.uuid)?.space || current()
     space.add(item)
+    recall.wait(item)
     return item
   }
 
   function titleChanged(item) {
+    if (!tiling) return false
+    const title = digest(item.window.title)
+    if (title !== item.title) {
+      item.title = title
+      titleCheckpoint()
+    }
     if (!item.workspace || item.summoned) return false
     const old = item.rule, rule = item.rule = matchRules(item.window)
+    const entry = recall.waiting(item) && recall.match(item)
+    if (entry) {
+      recalled(item, entry)
+      return true
+    }
     let space = item.workspace
     if (rule.workspace && rule.workspace !== old.workspace) space = desktop.spaces[rule.workspace]
     if (rule.floating !== old.floating) item.floating = rule.floating
@@ -215,6 +279,7 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
 
   function drop(item, reason) {
     log('drop', item, 'reason=' + reason)
+    if (reason === 'terminated') keep(item)
     placement.invalidate(item)
     windows.delete(item.id)
     if (!tiling) desktop.popups.delete(item.id)
@@ -228,16 +293,25 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
     } else item.workspace?.remove(item)
   }
 
+  function keep(item) {
+    if (tiling && recall.keep(item)) layouts.quit()
+  }
+
+  function launched(app) { recall?.launched(app) }
+
   function forgetMissing(pid) {
+    recall?.quit(pid)
     for (const item of missing.values()) {
       if (item.pid !== pid) continue
+      // Windows disappear just before their app quits. Earlier ones were closed.
+      if (Date.now() - item.missingSince < quittingMs) keep(item)
       item.workspace?.remove(item)
       missing.delete(item.id)
     }
   }
 
   const registry = require('./registry').create(windows, {
-    track, drop, forgetMissing, invalidate: placement.invalidate, titleChanged, refresh, log,
+    track, drop, launched, forgetMissing, invalidate: placement.invalidate, titleChanged, refresh, log,
   })
   const spaceChanged = () => registry.request()
   let wakeTimers = []
@@ -425,6 +499,7 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
       if (!tiling && !item) return
       if (item && !item.inactive && !item.window.isFullscreen) {
         if (!placement.moved(item)) return
+        if (item.recall && hs.eventtap.checkMouseButtons().left) item.recall = undefined
         if (item.summoned) savePopupFrame(item)
         else checkpoint()
         return
@@ -433,20 +508,27 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
     if (win && event === 'windowTitleChanged') registry.title(win)
     else registry.request(win?.pid)
   }
-  function stop() {
+  function stop(reason) {
     filter.pause()
     registry.stop()
     hs.screen.off('change', screens)
     hs.screen.off('spaceChange', spaceChanged)
     hs.power.off('systemDidWake', systemWake)
     hs.power.off('screensDidWake', screensWake)
+    hs.power.off('systemWillPowerOff', powerOff)
+    recall?.stop()
     cancelWake()
     cancelActivation()
     picker?.stop()
     controls?.stop()
     indicator?.destroy()
     try {
-      if (desktop.active) { save(); savePopups() }
+      if (desktop.active) {
+        save()
+        if (reason === 'quit' && tiling && !shutdown && layouts.quitting()) hs.userdefaults.set(key, layouts.complete())
+        savePopups()
+      }
+      shutdown?.stop()
     } finally {
       for (const item of managed.values()) {
         try { placement.release(item) } catch (error) { console.warn(String(error)) }
@@ -460,10 +542,11 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
     hs.screen.on('spaceChange', spaceChanged)
     hs.power.on('systemDidWake', systemWake)
     hs.power.on('screensDidWake', screensWake)
+    hs.power.on('systemWillPowerOff', powerOff)
     screens()
     try { picker = require('./picker').start(desktop, focused, select) }
     catch (error) { console.error(String(error)); notice('Window picker unavailable') }
-    controls = require('./controls').start(desktop, { select, render, inspect, reload, toggleMode, summon,
+    controls = require('./controls').start(desktop, { select, render: arrange, inspect, reload, toggleMode, summon,
       savePopupFrame, shortcuts: rex?.shortcuts, picker, log })
   } catch (error) { stop(); throw error }
   return { inspect, status, logs: () => history.slice(), reconcile: screens, debug: enabled => debugging = !!enabled, summon, stop,

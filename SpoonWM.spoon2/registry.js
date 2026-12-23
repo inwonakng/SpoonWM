@@ -5,7 +5,7 @@ const retryDelays = [0.1, 0.2, 0.4]
 const missingGraceMs = 500
 const recoveryRetryMs = 2000
 
-function create(windows, { track, drop, forgetMissing, invalidate, titleChanged, refresh, log }) {
+function create(windows, { track, drop, launched, forgetMissing, invalidate, titleChanged, refresh, log }) {
   const processes = new Map(), dirty = new Set(), titles = new Set(), terminated = new Set()
   const ignored = new Set([...hs.window.allWindowsIgnore, 'org.pqrs.Karabiner-AXNotifier'])
   let full = false
@@ -180,6 +180,7 @@ function create(windows, { track, drop, forgetMissing, invalidate, titleChanged,
         if (!eligible(app)) continue
         process = { app, attempts: 0, created: () => request(pid) }
         processes.set(pid, process)
+        launched(app)
       }
       if (force) process.attempts = 0
       try {

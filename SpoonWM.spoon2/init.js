@@ -10,9 +10,9 @@ function start() {
   return this
 }
 
-function stop() {
+function stop(reason) {
   if (!running) return
-  running.stop()
+  running.stop(reason)
   running = undefined
 }
 
