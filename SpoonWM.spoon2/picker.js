@@ -60,8 +60,9 @@ function shrink(image, width) {
 
 function start(desktop, focused, select) {
   const { picker, pickerAll, directions } = config.keybindings
-  const moves = directions.map(d => d.key)
-  const hintKeys = moves.join(' ')
+  const moves = new Map(directions.map(d => [d.edge.toLowerCase(), d]))
+  const hintKeys = ['Arrows', ...directions.filter(d => !moves.has(d.key)).map(d => d.key)].join(' ')
+  for (const d of directions) moves.set(d.key, d)
   const held = new Set(), previews = new Map()
   let session
   function cancel() {
@@ -99,8 +100,8 @@ function start(desktop, focused, select) {
     const name = desktop.active.space?.name
     const heading = !name ? 'Windows' : all ? 'All workspaces' : w < 240 ? name : 'Workspace ' + name
     const hint = invalid ? `No window ${digits}` : digits ? `Go to: ${digits}`
-      : s.persistent ? `${hintKeys} / Tab · number · Enter to select · q / Esc to cancel`
-      : w < 240 ? `${hintKeys} · Tab · Esc` : `Tab or ${hintKeys} · number · Esc`
+      : s.persistent ? `${hintKeys} · Tab · number · Enter to select · q / Esc to cancel`
+      : w < 240 ? 'Arrows · Tab · Esc' : `${hintKeys} · Tab · number · Esc`
     const elements = [box(0, 0, w, h),
       text(heading, padding, 4, w - padding * 2, headerH - 8, 12, undefined, 'left'),
       text(`${index + 1} / ${entries.length}`, padding, 4, w - padding * 2, headerH - 8, 11, { white: 0.65 }, 'right'),
@@ -159,14 +160,15 @@ function start(desktop, focused, select) {
       if (s.entries[Number(s.digits) - 1]) s.index = Number(s.digits) - 1
     } else {
       s.digits = ''
-      if (key === moves[1] || key === moves[2]) {
+      const direction = moves.get(key)
+      if (direction?.dy) {
         // Pick the card in the next row whose centre is closest to this one.
         const { rows, cards } = s.layout, current = cards[s.index]
-        const row = rows[(current.row + (key === moves[1] ? 1 : -1) + rows.length) % rows.length]
+        const row = rows[(current.row + direction.dy + rows.length) % rows.length]
         s.index = row.items.reduce((best, i) =>
           Math.abs(cards[i].center - current.center) < Math.abs(cards[best].center - current.center) ? i : best)
       } else if (key !== 'delete') {
-        const delta = key === moves[0] || (key === 'tab' && backwards) ? -1 : 1
+        const delta = key === 'tab' ? (backwards ? -1 : 1) : direction.dx
         s.index = (s.index + delta + n) % n
       }
     }
@@ -186,7 +188,7 @@ function start(desktop, focused, select) {
     const flags = e.flags, ctrl = flags.includes('ctrl'), shift = flags.includes('shift')
     const key = hs.keycodes.names[e.keyCode], digit = /^\d$/.test(key)
     if (held.has(e.keyCode) && (digit || !session)) return true
-    const navigate = key === 'tab' || moves.includes(key) || key === 'delete' || digit && !shift
+    const navigate = key === 'tab' || moves.has(key) || key === 'delete' || digit && !shift
     if (session && key === 'escape') { cancel(); held.add(e.keyCode); return true }
     if (session?.persistent) {
       held.add(e.keyCode)
