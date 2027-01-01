@@ -6,11 +6,13 @@ const clamp = (n, start, length, size) => Math.max(start, Math.min(n, start + le
 
 function floatFrame(item, { area, popupFrames }) {
   if (item.zoom) return area
-  const saved = item.summoned && !item.popupSize && popupFrames[item.summoned]
+  const saved = item.summoned && popupFrames[item.summoned]
   if (item.summoned && !saved) {
+    // A requested size can be below the app's minimum. Accept a larger window if it stays centered.
     const w = Math.min(area.w, item.popupSize?.w ?? Math.floor(area.w * config.layout.popup.width))
     const h = Math.min(area.h, item.popupSize?.h ?? Math.floor(area.h * config.layout.popup.height))
-    return { x: area.x + Math.floor((area.w - w) / 2), y: area.y + Math.floor((area.h - h) / 2), w, h }
+    return { x: area.x + Math.floor((area.w - w) / 2), y: area.y + Math.floor((area.h - h) / 2), w, h,
+      centered: !!item.popupSize }
   }
   const f = saved ? saved.frame : (item.floatFrame ||= item.original)
   const source = saved ? saved.area : (item.floatArea ||= area)
@@ -45,10 +47,10 @@ function adjustFloat(win, area, dx, dy, moving, shift) {
   if (size) return { x: dx < 0 ? x + w - size.w : x, y: dy < 0 ? y + h - size.h : y, w: size.w, h: size.h }
 }
 
-function matches(item, target, f) {
+function matches(target, f) {
   if (!f) return false
   if (!target.w) return f.x === target.x
-  if (!item.popupSize || item.zoom) return equal(target, f)
+  if (!target.centered) return equal(target, f)
   return f.w >= target.w && f.h >= target.h && Math.abs(2 * (f.x - target.x) + f.w - target.w) <= 2 &&
     Math.abs(2 * (f.y - target.y) + f.h - target.h) <= 2
 }
@@ -60,7 +62,7 @@ function write(item, target, moveOnly, retry = false) {
     if (w && !moveOnly) win.size = new HSSize(w, h)
   } else {
     win.moveAndResize(rect(target), 0)
-    if (item.popupSize && !item.zoom) {
+    if (target.centered) {
       const size = win.size
       if (size && (size.w !== w || size.h !== h)) win.position = new HSPoint(x + (w - size.w) / 2, y + (h - size.h) / 2)
     }
@@ -80,7 +82,7 @@ function verify(item, request = item.placement, late = false) {
     if (item.placement !== request) return
     request.check = undefined
     const { target, area } = request, actual = item.window.frame
-    if (matches(item, request.fitted || target, actual)) {
+    if (matches(request.fitted || target, actual)) {
       // A settled float can drift again later without a new layout request.
       if (area && item.floating && !item.summoned) request.corrected = false
       if (!late && item.summoned && area) verify(item, request, true)
@@ -117,9 +119,9 @@ function moved(item) {
   const request = item.placement
   if (!request || request.check) return
   const frame = item.window.frame?.toJSON()
-  if (!frame || matches(item, request.fitted || request.target, frame)) return
+  if (!frame || matches(request.fitted || request.target, frame)) return
   // A delayed parking move is not a user drag. macOS may adjust its y.
-  if (item.floating && !item.popupSize && !item.zoom && request.area && frame.x !== request.parkingX) {
+  if (item.floating && !item.zoom && request.area && frame.x !== request.parkingX) {
     request.target = frame
     if (!item.summoned) {
       item.floatFrame = frame
@@ -175,7 +177,7 @@ function apply(desktop, windows, reflow) {
       return
     }
     const actual = item.window.frame
-    list.push({ item, target, area, reflow, parkingX: corner.x, write: !matches(item, target, actual),
+    list.push({ item, target, area, reflow, parkingX: corner.x, write: !matches(target, actual),
       moveOnly: actual && actual.w === target.w && actual.h === target.h })
   }
   const active = desktop.active

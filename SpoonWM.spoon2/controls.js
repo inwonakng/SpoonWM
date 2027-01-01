@@ -131,7 +131,7 @@ function start(desktop, { select, render, inspect, reload, toggleMode, summon, s
     }
     const item = space.latest(), bsp = space.mode === 'bsp'
     const tiled = !!item?.column, split = bsp && space.recent.filter(i => !i.inactive && i.column).length > 1
-    const floating = !!item?.floating && !item.zoom && !item.popupSize
+    const floating = !!item?.floating && !item.zoom
     const join = [], extract = []
     if (tiled) for (const { key, edge, dx: x, dy: y } of directions) {
       if ((bsp || x) && space.neighbor(item, x, y, area)) {
@@ -267,7 +267,7 @@ function start(desktop, { select, render, inspect, reload, toggleMode, summon, s
       item.floatArea = desktop.active.area
     }
   }
-  // Popups return to the configured default, other floats to where they were first seen.
+  // Popups return to their requested or configured default, other floats to where they were first seen.
   function resetFrame(item) {
     if (item.summoned) return resetPopupFrame(item)
     item.floatFrame = item.original
