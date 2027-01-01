@@ -11,7 +11,7 @@ const defaults = {
   rotate: [alt, '\\'], narrower: [shift, '-'], wider: [shift, '='],
 }
 const menuDefaults = {
-  reload: 'R', displays: 'd', help: '?', toggleMode: '3', allWindows: 'tab',
+  reload: 'R', update: 'U', displays: 'd', help: '?', toggleMode: '3', allWindows: 'tab',
   windows: 'w', resize: 'r', move: 'm', float: 'f', zoom: 'z', balance: 'b',
   stack: 's', extract: 'e', scrolling: '1', bsp: '2',
 }

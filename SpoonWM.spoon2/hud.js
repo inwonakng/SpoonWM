@@ -5,7 +5,7 @@ function menu(display, title, prefix, groups, footer = []) {
   const { area, space } = display
   const cols = groups.length, rows = Math.max(...groups.map(group => group.rows.length))
   const longest = Math.max(0, ...groups.flatMap(g => g.rows.map(r => r.key.length)))
-  const w = Math.min(area.w - 24, Math.max(cols === 1 ? 412 : 686, 42 + cols * (longest * 8 + 153)))
+  const w = Math.min(area.w - 24, Math.max(cols > 1 ? 686 : footer.length > 3 ? 560 : 412, 42 + cols * (longest * 8 + 153)))
   const h = 142 + 31 * rows, frame = center(area, w, h)
   frame.y = area.y + area.h - h - 22
   const muted = '#abb3c4', dim = '#737b8c', accent = '#a8cbff'

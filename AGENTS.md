@@ -15,6 +15,7 @@ To test a checkout, replace `source` in the [README setup](README.md#install) wi
 - `desktop.js` assigns virtual workspaces to displays. `workspace.js` owns focus history and scrolling columns. `bsp.js` owns the split tree. Keep both layouts consistent when adding or removing a tile.
 - `placement.js` writes and verifies window frames. It parks off-screen windows with one pixel visible rather than minimizing them. In normal mode, `normal.js` limits placement to summoned popups.
 - `keybindings.js` validates shortcuts. `controls.js` dispatches commands through hotkeys and the event taps in `input.js`. The command menu and picker use `hud.js`, `picker.js` and shared canvas helpers in `overlay.js`. `indicator.js` draws the menu bar icon.
+- `update.js` reinstalls SpoonWM from its GitHub source. It offers no update when SpoonWM runs from a `path` checkout.
 - `nav.js` manages keyboard navigation sessions and Accessibility scans. `hints.js` handles click hints and search, with extra Safari targets from `safari.js`. `scroll.js` handles scrolling within the focused window.
 
 ## Debugging and verification

@@ -8,7 +8,7 @@ const { panel, notice, pretty, jsonPanel } = require('./overlay')
 const { menu } = require('./hud')
 const { matches, label, menuKey } = require('./keybindings')
 
-function start(desktop, { select, render, inspect, reload, toggleMode, summon, savePopupFrame, resetPopupFrame, shortcuts, picker, log }) {
+function start(desktop, { select, render, inspect, reload, update, toggleMode, summon, savePopupFrame, resetPopupFrame, shortcuts, picker, log }) {
   const { workspaces, layout, keybindings: bindings } = config
   const { directions, menu: m, workspaceMods, sendWorkspaceMods } = bindings
   const prefix = bindings.leader && label(bindings.leader)
@@ -96,7 +96,8 @@ function start(desktop, { select, render, inspect, reload, toggleMode, summon, s
       notice('Cannot summon ' + target + ': ' + String(error).slice(0, 100))
     }))
     const extras = shortcuts?.length ? [group('Rex', ...shortcuts.map(args => popup(...args)))] : []
-    const footer = [row(m.reload, 'Reload', reload), row(m.displays, 'Displays', identify), submenu(m.help, 'All shortcuts')].filter(r => r.key)
+    const footer = [row(m.reload, 'Reload', reload), row(update && m.update, 'Update', update),
+      row(m.displays, 'Displays', identify), submenu(m.help, 'All shortcuts')].filter(r => r.key)
     const toggle = row(m.toggleMode, space ? 'Disable tiling' : 'Enable tiling', toggleMode)
     const windows = row(m.allWindows, 'All windows', () => picker.open(true), !!picker)
     if (leader === m.help) {

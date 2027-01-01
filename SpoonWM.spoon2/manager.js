@@ -550,7 +550,10 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
     screens()
     try { picker = require('./picker').start(desktop, focused, select) }
     catch (error) { console.error(String(error)); notice('Window picker unavailable') }
-    controls = require('./controls').start(desktop, { select, render: arrange, inspect, reload, toggleMode, summon,
+    let update
+    try { update = require('./update').create(reload) }
+    catch (error) { console.error(String(error)) }
+    controls = require('./controls').start(desktop, { select, render: arrange, inspect, reload, update, toggleMode, summon,
       savePopupFrame, resetPopupFrame, shortcuts: rex?.shortcuts, picker, log })
   } catch (error) { stop(); throw error }
   return { inspect, status, logs: () => history.slice(), reconcile: screens, debug: enabled => debugging = !!enabled, summon, stop,
