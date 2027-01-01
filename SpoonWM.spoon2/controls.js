@@ -8,7 +8,7 @@ const { panel, notice, pretty, jsonPanel } = require('./overlay')
 const { menu } = require('./hud')
 const { matches, label, menuKey } = require('./keybindings')
 
-function start(desktop, { select, render, inspect, reload, toggleMode, summon, savePopupFrame, shortcuts, picker, log }) {
+function start(desktop, { select, render, inspect, reload, toggleMode, summon, savePopupFrame, resetPopupFrame, shortcuts, picker, log }) {
   const { workspaces, layout, keybindings: bindings } = config
   const { directions, menu: m, workspaceMods, sendWorkspaceMods } = bindings
   const prefix = bindings.leader && label(bindings.leader)
@@ -77,7 +77,7 @@ function start(desktop, { select, render, inspect, reload, toggleMode, summon, s
       }
       const lines = [title, hint]
       if (editing.moving && centers.length) lines.push(centers.map(([key, label]) => key + ' ' + label).join(' · '))
-      lines.push('Return or Q to accept · Esc to cancel')
+      lines.push('Esc or Q to exit')
       panels.push(panel(lines, area, 380, true))
     } else if (leader && !delay) {
       clear()
@@ -153,11 +153,12 @@ function start(desktop, { select, render, inspect, reload, toggleMode, summon, s
         row(m.move, 'Move', () => startAdjustment(item, true), floating),
         row(m.float, item?.floating ? 'Tile window' : 'Float window', () => toggleFloat(space, item), !!item),
         row(m.zoom, item?.zoom ? 'Unzoom' : 'Zoom', () => zoom(space, item), !!item)),
-      group('Layout', row(m.balance, bsp ? 'Balance' : 'Reset width', () => {
-        if (bsp) space.bsp.balance(area)
+      group('Layout', row(m.balance, floating ? 'Reset size and position' : bsp ? 'Balance' : 'Reset width', () => {
+        if (floating) resetFrame(item)
+        else if (bsp) space.bsp.balance(area)
         else item.column.width = space.defaultWidth
         render()
-      }, bsp ? split : tiled), submenu(m.stack, 'Stack…', !!join.length),
+      }, floating || (bsp ? split : tiled)), submenu(m.stack, 'Stack…', !!join.length),
       bsp ? submenu(m.extract, 'Extract…', !!extract.length) : row(m.extract, 'Detach row', () => {
         space.move(item, 1, 0, area); render()
       }, item?.column?.length > 1), mode(m.scrolling, 'scrolling', 'Scrolling'), mode(m.bsp, 'bsp', 'BSP'), toggle),
@@ -255,13 +256,7 @@ function start(desktop, { select, render, inspect, reload, toggleMode, summon, s
   }
   bind(bindings.rotate, (s, i) => { if (i && s.mode === 'bsp') { s.bsp.rotate(i); render() } })
   function startAdjustment(item, moving = false) {
-    if (item.floating) {
-      const frame = item.window.frame?.toJSON()
-      if (!frame) return
-      editing = { item, moving, frame }
-    } else {
-      editing = { item, column: item.column, width: item.column.width, original: new Map() }
-    }
+    editing = { item, moving, column: item.column }
     adjustment.enter()
     refresh()
   }
@@ -272,15 +267,13 @@ function start(desktop, { select, render, inspect, reload, toggleMode, summon, s
       item.floatArea = desktop.active.area
     }
   }
-  adjustment.bind([], 'return', hide).bind([], 'q', hide).bind([], 'escape', () => {
-    if (editing.frame) setFrame(editing.item, editing.frame)
-    else {
-      for (const [node, ratio] of editing.original) node.ratio = ratio
-      editing.column.width = editing.width
-    }
-    hide()
-    render()
-  })
+  // Popups return to the configured default, other floats to where they were first seen.
+  function resetFrame(item) {
+    if (item.summoned) return resetPopupFrame(item)
+    item.floatFrame = item.original
+    item.floatArea = hs.screen.all().find(s => s.uuid === item.originalScreen)?.frame.toJSON()
+  }
+  adjustment.bind([], 'q', hide).bind([], 'escape', hide)
   for (const { key, edge, dx, dy } of directions) {
     bind(bindings['focus' + edge], (s, i, area) => {
       const other = i && s.neighbor(i, dx, dy, area)
@@ -290,13 +283,13 @@ function start(desktop, { select, render, inspect, reload, toggleMode, summon, s
     for (const shift of [false, true]) {
       function adjust() {
         if (!editing) return
-        const { item, moving, column, original } = editing
+        const { item, moving, column } = editing
         if (item.floating) {
           const frame = adjustFloat(item.window, desktop.active.area, dx, dy, moving, shift)
           if (!frame) return hide()
           setFrame(item, frame)
         } else if (current().mode === 'bsp') {
-          current().bsp.resize(item, dx, dy, shift ? -layout.resizeStep : layout.resizeStep, original)
+          current().bsp.resize(item, dx, dy, shift ? -layout.resizeStep : layout.resizeStep)
         } else width(column, dx * layout.resizeStep)
         render()
       }

@@ -224,10 +224,9 @@ class Bsp {
     if (node) node.axis = node.axis === 'x' ? 'y' : 'x'
   }
 
-  resize(item, dx, dy, step, original) {
+  resize(item, dx, dy, step) {
     const node = divider(item, dx, dy)
     if (!node) return
-    if (!original.has(node)) original.set(node, node.ratio)
     const { minRatio, maxRatio } = config.layout.bsp
     node.ratio = Math.max(minRatio, Math.min(maxRatio, node.ratio + (dx + dy) * step))
   }

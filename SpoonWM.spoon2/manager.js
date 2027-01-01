@@ -70,6 +70,10 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
     frames[item.summoned] = { frame, area: screen.frame.toJSON() }
     hs.userdefaults.set(framesKey, JSON.stringify(popupFrames))
   }
+  function resetPopupFrame(item) {
+    delete popupFrames[desktop.active.id][item.summoned]
+    hs.userdefaults.set(framesKey, JSON.stringify(popupFrames))
+  }
   // Carry popup ownership across a reload without modifying the saved tiled layout.
   function savePopups() {
     const records = {}
@@ -547,7 +551,7 @@ function start({ mode: defaultMode = 'tiling', reload = () => hs.reload(), rex }
     try { picker = require('./picker').start(desktop, focused, select) }
     catch (error) { console.error(String(error)); notice('Window picker unavailable') }
     controls = require('./controls').start(desktop, { select, render: arrange, inspect, reload, toggleMode, summon,
-      savePopupFrame, shortcuts: rex?.shortcuts, picker, log })
+      savePopupFrame, resetPopupFrame, shortcuts: rex?.shortcuts, picker, log })
   } catch (error) { stop(); throw error }
   return { inspect, status, logs: () => history.slice(), reconcile: screens, debug: enabled => debugging = !!enabled, summon, stop,
     parkPopup: (win, valid) => enqueue(() => {

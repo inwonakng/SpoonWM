@@ -28,6 +28,8 @@ SpoonWM starts arranging open windows immediately. Press **Ctrl+W** to open the 
 | Option + Tab | Return to the previous workspace |
 | Ctrl+W, then 1 / 2 | Switch to scrolling / BSP |
 | Ctrl+W, then F | Float or tile the focused window |
+| Ctrl+W, then R / M | Resize the focused window / move a floating window. Press Esc or Q to exit. |
+| Ctrl+W, then B | Reset a floating window's size and position, reset the column width, or balance BSP splits |
 | Option + Z | Zoom or restore the focused window |
 | Command + Tab | Pick a window on this workspace. Add Control to include all workspaces. |
 
